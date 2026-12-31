@@ -1,1 +1,20 @@
-{"name":"control-asistencia-obra","version":"1.0.0","private":true,"engines":{"node":">=20"},"scripts":{"test":"node --test","dev":"node dev.js"},"dependencies":{"@vercel/blob":"^3.0.1","pdf-lib":"^1.17.1"}}
+{
+  "name": "control-asistencia-obra",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "dev": "node lib/assets.js && node dev.js",
+    "build": "node lib/assets.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^6.0.2",
+    "@fontsource/barlow-condensed": "^6.0.2",
+    "@vercel/blob": "^3.0.1",
+    "lucide": "^0.468.0",
+    "pdf-lib": "^1.17.1"
+  }
+}

@@ -3,9 +3,9 @@
 Aplicación web móvil con API Node.js para Vercel. El repositorio contiene únicamente código genérico. Los datos de obra, coordenadas, nombres, formato PDF en blanco, contraseñas y credenciales se configuran como variables privadas en Vercel. Las asistencias se guardan en un almacén privado de Vercel Blob o en Redis, cifradas por la aplicación. Nunca guardar registros, DNI, firmas, coordenadas, nombres del personal ni credenciales en un repositorio público.
 
 ## Reglas
-- Radio de 20 m alrededor de las coordenadas configuradas y precisión GPS reportada máxima de 20 m. Se valida en servidor al ingresar y al enviar.
+- Radio de 20 m alrededor de las coordenadas configuradas y precisión GPS reportada máxima de 20 m. Solo para operarios. La primera validación ocurre al pulsar Verificar o Continuar y se repite al enviar.
 - Hora Perú (America/Lima), determinada en servidor al obtener la primera verificación GPS válida; si vence a los 10 minutos, se verifica y toma una nueva hora. Operarios puntuales hasta 07:10 inclusive; a partir de 07:11, tardanza. Se permite registrar tardanzas hasta el cierre.
-- Staff: dos identidades configurables, disponibles después de validar ubicación. Eligen nombre, DNI, hora real de ingreso del mismo día y código individual; se conserva la hora de envío. No se permiten horas futuras.
+- Staff: dos identidades configurables sin solicitar ni guardar ubicación. El PIN de cada integrante identifica su nombre antes de firmar. Ingresan DNI y hora real de ingreso del mismo día; se conserva la hora de envío. No se permiten horas futuras.
 - Salida programada: lunes a viernes 17:00; sábado 13:00. Domingo cerrado. No prueba hora real de salida ni permanencia.
 - Firma manuscrita dibujada o foto de firma JPEG/PNG/WEBP, convertida a JPEG. No es firma digital certificada.
 - Un registro diario por DNI y por identidad Staff; duplicados rechazados atómicamente.
@@ -16,10 +16,10 @@ Aplicación web móvil con API Node.js para Vercel. El repositorio contiene úni
 2. Cumple las condiciones del plan: Hobby es personal/no comercial; un uso profesional necesita un plan permitido para tal propósito.
 3. Conecta un almacén PRIVADO de Vercel Blob al proyecto con BLOB_READ_WRITE_TOKEN. Alternativamente, si no se configura Blob, conecta en Vercel Marketplace una base de datos privada Upstash Redis (Production, y si se necesita, Preview separado). Solo para Redis, verifica que inyecte `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`).
 4. Settings → Environment Variables: configura las variables de `.env.example` con los valores privados proporcionados por el responsable del proyecto. `ADMIN_PASSWORD` debe tener mínimo 12 caracteres, `SESSION_SECRET` al menos 32 y los códigos Staff mínimo 6, distintos. El nombre del responsable es opcional (si se deja vacío se conserva el original de la plantilla). Nunca subir el archivo privado a GitHub.
-5. Redeploy para aplicar las variables. La URL de producción HTTPS con `/` es el formulario y `/admin.html` el panel. Prueba en obra desde un móvil con ubicación precisa. En el panel administra la fecha, filtros, tardanzas, firma y descarga/impresión del PDF.
+5. Redeploy para aplicar las variables. El formulario y el botón Administrador comparten la raíz `/`. La antigua URL `/admin.html` redirige a la raíz. Prueba en obra desde un móvil con ubicación precisa. En el panel administra la fecha, filtros, tardanzas, firma y descarga/impresión del PDF.
 
 ## Seguridad y operación
-- El servidor verifica las reglas, no confía en fechas enviadas por operarios, usa prueba de ubicación firmada y segunda lectura al registrar. Guarda únicamente distancia y precisión, no coordenadas exactas del empleado.
+- El servidor usa la fecha de Lima para todos. Solo para operarios usa una prueba de ubicación firmada y una segunda lectura al registrar. Guarda únicamente distancia y precisión, no coordenadas exactas del empleado.
 - Sesión de administrador firmada, HttpOnly, Secure, SameSite=Strict con 8 horas de vigencia; límites de intentos para login y Staff. El PDF y listado no son públicos.
 - Cifrado AES-256-GCM de los registros deriva de SESSION_SECRET. **No cambies ni pierdas ese secreto sin migrar y respaldar los datos cifrados**, o perderás acceso a registros anteriores. No reutilices secretos entre entornos.
 - No hay lista de DNI previamente autorizados: un DNI ajeno conocido aún podría ser utilizado por otro operario. Complementar con verificación de identidad en obra si se necesita más certeza. GPS del navegador puede ser falsificado; la precisión puede ser insuficiente en interiores o en una construcción.

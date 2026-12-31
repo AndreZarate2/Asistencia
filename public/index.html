@@ -1,33 +1,77 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#163047"><title>Asistencia | Control de obra</title><link rel="stylesheet" href="/styles.css"><script defer src="/app.js"></script></head>
-<body><header class="topbar"><a class="brand" href="/"><span class="brandmark">CO</span><span><b id="projectName">Control de obra</b><small>CONTROL DE OBRA</small></span></a><a class="navlink" href="/admin.html">Panel administrador <span>↗</span></a></header>
-<main class="layout">
-<section class="intro"><div class="kicker"><span class="dot"></span> REGISTRO DIARIO</div><h1>Marca tu asistencia</h1><p>Registra tu ingreso desde la obra. Completa tus datos, verifica tu ubicación y firma.</p>
-<div class="clock"><span id="dateText">Hora de Lima, Perú</span><strong id="clockText">--:--:--</strong><span>Hora oficial del servidor</span></div>
-<div class="info"><h2>Horario de trabajo</h2><div><span>Ingreso de operarios</span><b>Hasta 7:10 a. m.</b></div><div><span>Salida de lunes a viernes</span><b>5:00 p. m.</b></div><div><span>Salida los sábados</span><b>1:00 p. m.</b></div><p>Después de las 7:10 a. m., tu ingreso se registra como tardanza. Staff declara su hora de entrada.</p></div>
-<div class="siteinfo"><span class="siteicon">⌖</span><div><b>Zona de registro</b><p>Proyecto de construcción<br>Perímetro autorizado: 20 m</p></div></div>
-</section>
-<section class="card">
-<div class="formhead"><h2>Registro de ingreso</h2><span class="pill">PERSONAL DE OBRA</span></div>
-<div id="service" class="notice warning" role="status" hidden></div>
-<form id="attendanceForm">
-<h3>Datos del personal</h3>
-<div class="segments"><label><input type="radio" name="role" value="operario" checked><span>Operario</span></label><label><input type="radio" name="role" value="staff"><span>Staff</span></label></div>
-<div id="operarioFields"><label class="field">Apellidos y nombres<input id="name" name="name" placeholder="Ej. Pérez García Juan Carlos" maxlength="100" autocomplete="name" required></label></div>
-<div id="staffFields" hidden><label class="field">Integrante de Staff<select id="staffId" required disabled><option value="">Verifica primero tu ubicación</option></select></label><div class="two"><label class="field">Código personal<input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Código de Staff" required disabled></label><label class="field">Hora de ingreso<input id="arrival" type="time" required disabled></label></div></div>
-<label class="field">DNI<input id="dni" name="dni" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="8 dígitos" autocomplete="off" required></label>
-<div class="rule"></div>
-<h3>Verificación de ubicación</h3><div id="geoBox" class="geo"><div class="location-icon">⌖</div><div><b id="geoTitle">Ubicación pendiente</b><p id="geoMessage">Activa el GPS y permite el acceso a tu ubicación precisa.</p></div></div>
-<button type="button" id="locate" class="button secondary wide">Verificar mi ubicación</button>
-<div class="rule"></div>
-<h3>Firma de asistencia</h3>
-<div class="signaturetabs"><button type="button" id="drawTab" class="selected">Dibujar firma</button><button type="button" id="uploadTab">Subir imagen</button></div>
-<div id="drawArea"><div class="signatureWrap"><canvas id="signature" width="720" height="220" aria-label="Área para dibujar tu firma"></canvas><span id="signatureHint">Firma aquí con tu dedo o mouse</span></div><button class="textbutton" type="button" id="clear">Borrar firma</button></div>
-<div id="uploadArea" hidden><label class="uploadlabel"><input type="file" id="signatureFile" accept="image/png,image/jpeg,image/webp"><span>Seleccionar imagen JPG, PNG o WEBP</span><img id="signaturePreview" alt="Vista previa de la firma" hidden></label></div>
-<label class="consent"><input id="consent" type="checkbox" required><span>Confirmo que mis datos y firma son correctos. Autorizo su uso y la comprobación puntual de mi ubicación para el control de asistencia del proyecto.</span></label>
-<div id="message" role="alert" class="notice" hidden></div>
-<button type="submit" class="button primary wide" id="submit">Registrar asistencia <span>→</span></button>
-<p class="fineprint">Tu firma y DNI solo estarán disponibles para el administrador. La hora de salida es programada, no una marcación real.</p>
+<html lang="es-PE">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6f6f2"><title>Asistencia de obra</title>
+<link rel="preload" href="/assets/dm.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/barlow.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css"><script defer src="/app.js"></script><script defer src="/admin.js"></script>
+</head>
+<body>
+<header><div class="wrap navbar">
+<div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><strong id="project">Control de obra</strong><span class="division">Control de asistencia</span></div>
+<button class="outline" id="openAdmin"><i data-i="LockKeyhole"></i>Administrador</button>
+<button id="logout" class="outline" hidden><i data-i="LogOut"></i>Cerrar sesión</button>
+</div></header>
+<main class="wrap" id="main">
+<div class="notice" id="service" role="status" hidden></div>
+<section class="sheet">
+<aside class="poster">
+<div class="watch"><div class="zone"><span class="signal"></span> Lima, Perú</div>
+<div class="time"><time id="time">--:--:--</time><span id="meridiem"></span></div>
+<div class="dateLine"><i data-i="CalendarDays"></i><time id="dateLabel">Cargando fecha…</time></div>
+</div>
+</aside>
+<div class="formside">
+<div id="progress">
+<h1>Registro de asistencia</h1>
+<ol class="steps"><li id="step1" aria-current="step"><b>1</b>Datos personales</li><li id="step2"><b>2</b>Firma</li></ol>
+</div>
+<form id="details">
+<div class="roles" role="group" aria-label="Tipo de personal">
+<label><input name="role" type="radio" value="operario" checked><span><i data-i="HardHat"></i>Operario<b></b></span></label>
+<label><input name="role" type="radio" value="staff"><span><i data-i="BriefcaseBusiness"></i>Staff<b></b></span></label>
+</div>
+<div id="worker"><label>Apellidos y nombres<span class="field"><i data-i="UserRound"></i><input id="name" required maxlength="100" autocomplete="name" placeholder="Ingresa tu nombre completo" autocapitalize="words"></span></label></div>
+<div id="staff" hidden>
+<label>Código personal de Staff<span class="field"><i data-i="LockKeyhole"></i><input type="password" id="pin" autocomplete="off" required disabled placeholder="Ingresa tu PIN" inputmode="numeric" maxlength="32"><button class="toggle" data-toggle="pin" type="button" aria-label="Mostrar código"><i data-i="Eye"></i></button></span></label>
+</div>
+<div class="pair">
+<label>DNI<span class="field"><i data-i="IdCard"></i><input required inputmode="numeric" maxlength="8" pattern="[0-9]{8}" id="dni" placeholder="8 dígitos" title="Escribe los 8 dígitos de tu DNI" autocomplete="off"></span></label>
+<label id="manual" hidden>Hora de entrada<span class="field"><input id="arrival" type="time" required disabled></span></label>
+</div>
+<div id="geoBox" class="checkrow" aria-live="polite"><i data-i="MapPin"></i><div><strong id="geoTitle">Ubicación de obra</strong><small id="geoText">Radio permitido de 20 m</small></div>
+<button id="locate" type="button" class="outline"><i data-i="LocateFixed"></i><span id="geoBtn">Verificar</span></button></div>
+<p class="info" id="staffNote" hidden><i data-i="ShieldCheck"></i>Tu PIN identifica tu nombre. Confírmalo antes de firmar.</p>
+<div class="notice" id="formError" role="alert" hidden></div>
+<button id="next" class="cta" type="submit" disabled>Continuar <i data-i="ArrowRight"></i></button>
 </form>
-<div id="success" hidden class="success"><div class="checkmark">✓</div><h2>Asistencia registrada</h2><p id="successName"></p><div class="successdetails" id="successDetails"></div><button id="newRecord" class="button secondary wide">Registrar otra asistencia</button></div>
-</section></main><footer>CONTROL DE OBRA <span>·</span> Control de asistencia del personal</footer></body></html>
+<form id="sign" hidden>
+<div class="summary"><div><strong id="who"></strong><small id="when"></small></div><button type="button" class="link" id="edit">Editar</button></div>
+<div class="switch" role="group" aria-label="Elige el tipo de firma"><button type="button" id="drawTab" aria-pressed="true"><i data-i="PenLine"></i>Dibujar</button><button type="button" id="fileTab" aria-pressed="false"><i data-i="Upload"></i>Subir imagen</button></div>
+<div class="signarea" id="drawArea"><canvas width="960" height="330" id="signature" aria-label="Dibuja tu firma"></canvas><span id="hint">Firma aquí con el dedo o el mouse</span><button type="button" id="clear" class="small"><i data-i="RotateCcw"></i>Borrar</button></div>
+<label class="signarea" id="fileArea" hidden><input type="file" id="file" accept="image/png,image/jpeg,image/webp"><div id="fileHint"><i data-i="CloudUpload"></i>Seleccionar imagen<small>JPG, PNG o WebP · Hasta 8 MB</small></div><img id="preview" alt="Tu firma" hidden></label>
+<label class="consent"><input type="checkbox" id="consent" required><span id="terms"></span></label>
+<div id="signError" class="notice" role="alert" hidden></div>
+<button type="submit" id="send" class="cta">Registrar asistencia<i data-i="Check"></i></button>
+</form>
+<section id="done" hidden aria-live="polite"><div class="seal"><i data-i="Check"></i></div><h1>Ingreso registrado</h1><p id="doneName"></p><dl id="receipt"></dl><button class="cta" id="reset">Nueva marcación <i data-i="ArrowRight"></i></button></section>
+</div></section>
+<div class="schedule"><span><i data-i="Clock3"></i><strong>Horario de obra</strong></span><span id="limit">Ingreso puntual hasta las <b>7:10 a. m.</b></span><span>Salida de lunes a viernes <b>5:00 p. m.</b></span><span>Sábados <b>1:00 p. m.</b></span></div>
+</main>
+<dialog id="login" aria-labelledby="loginTitle"><button type="button" class="iconbtn close" data-close="login" aria-label="Cerrar"><i data-i="X"></i></button>
+<div class="seal"><i data-i="LockKeyhole"></i></div><h2 id="loginTitle">Acceso de administrador</h2>
+<form id="loginForm"><label>Contraseña<span class="field"><i data-i="LockKeyhole"></i><input type="password" id="password" autocomplete="current-password" placeholder="Contraseña de administrador" required><button class="toggle" data-toggle="password" type="button" aria-label="Mostrar contraseña"><i data-i="Eye"></i></button></span></label>
+<div class="notice" hidden id="loginError" role="alert"></div><button type="submit" class="cta" id="enter">Ingresar al panel <i data-i="ArrowRight"></i></button></form></dialog>
+<main id="panel" class="wrap" hidden>
+<div class="toolbar"><div><button class="link" id="back"><i data-i="ArrowLeft"></i>Volver al registro</button><h1>Asistencia del personal</h1></div><a class="cta" id="pdf" target="_blank" rel="noopener"><i data-i="Printer"></i>Imprimir PDF</a></div>
+<div id="daybar"><div class="picker"><button class="iconbtn" id="previous" aria-label="Día anterior"><i data-i="ChevronLeft"></i></button><label class="daypick"><span id="dayText"></span><i data-i="CalendarDays"></i><input type="date" id="date" aria-label="Fecha de asistencia"></label><button id="forward" class="iconbtn" aria-label="Día siguiente"><i data-i="ChevronRight"></i></button></div><button id="today" class="outline">Hoy</button><button id="refresh" class="outline" aria-label="Actualizar"><i data-i="RefreshCw"></i><span>Actualizar</span></button></div>
+<div class="stats"><button data-filter="" aria-pressed="true">Asistencias<strong id="total">0</strong></button><button data-filter="Puntual" aria-pressed="false">Puntuales<strong id="onTime">0</strong></button><button data-filter="Tardanza" aria-pressed="false">Tardanzas<strong id="late">0</strong></button><button data-filter="Staff" aria-pressed="false">Staff<strong id="staffCount">0</strong></button></div>
+<section class="ledger"><div class="filters"><span class="field"><i data-i="Search"></i><input id="query" type="search" aria-label="Buscar en registros" placeholder="Buscar por nombre o DNI"></span><select id="filterRole" aria-label="Tipo de personal"><option value="">Todo el personal</option><option value="operario">Operarios</option><option value="staff">Staff</option></select><small id="count"></small></div>
+<div class="notice" id="dashError" role="alert" hidden></div>
+<table><thead><tr><th>Personal</th><th>DNI</th><th>Entrada</th><th>Salida prevista</th><th>Estado</th><th>GPS</th><th>Firma</th></tr></thead><tbody id="records"></tbody></table>
+<div class="empty" id="empty"><i data-i="CalendarCheck2"></i><span id="emptyText">Cargando registros…</span></div>
+</section><p class="footnote" id="sync"></p>
+</main>
+<dialog id="viewSignature" aria-labelledby="signatureTitle"><button class="iconbtn close" data-close="viewSignature" aria-label="Cerrar"><i data-i="X"></i></button><h2 id="signatureTitle">Firma de asistencia</h2><p id="signatureName"></p><img id="picture" alt="Firma de asistencia"></dialog>
+</body></html>

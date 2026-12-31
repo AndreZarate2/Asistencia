@@ -1,1 +1,45 @@
-{"framework":null,"outputDirectory":"public","functions":{"api/attendance.js":{"includeFiles":"lib/**","maxDuration":30}},"headers":[{"source":"/(.*)","headers":[{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Referrer-Policy","value":"same-origin"},{"key":"Permissions-Policy","value":"geolocation=(self), camera=(), microphone=()"},{"key":"X-Frame-Options","value":"DENY"}]}]}
+{
+  "framework": null,
+  "outputDirectory": "public",
+  "functions": {
+    "api/attendance.js": {
+      "includeFiles": "lib/**",
+      "maxDuration": 30
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "same-origin"
+        },
+        {
+          "key": "Permissions-Policy",
+          "value": "geolocation=(self), camera=(), microphone=()"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    }
+  ],
+  "buildCommand": "npm run build",
+  "redirects": [
+    {
+      "source": "/admin.html",
+      "destination": "/",
+      "permanent": false
+    }
+  ]
+}

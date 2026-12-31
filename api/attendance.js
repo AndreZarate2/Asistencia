@@ -63,21 +63,34 @@ module.exports=async function handler(req,res){
    if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))fail('Se requiere JSON.',415);
    const origin=req.headers.origin,host=req.headers.host;if(origin&&new URL(origin).host!==host&&new URL(origin).host!==req.headers['x-forwarded-host'])fail('Origen no permitido.',403);
    if(action==='check'){
-    await rate(req,'check',60,300);const geo=location(body(req).geo),now=local();schedule('staff',now.time,now.weekday);return send(200,{...now,...geo,staff:staff(),proof:signed({kind:'gps',exp:Date.now()+10*60*1000,date:now.date,time:now.time})})
+    await rate(req,'check',60,300);const geo=location(body(req).geo),now=local();schedule('staff',now.time,now.weekday);return send(200,{...now,...geo,proof:signed({kind:'gps',exp:Date.now()+10*60*1000,date:now.date,time:now.time})})
+   }
+   if(action==='staff'){
+    const b=body(req);
+    await rate(req,'staff-pin',15,600);
+    const first=equal(b.pin,process.env.STAFF_1_PIN),second=equal(b.pin,process.env.STAFF_2_PIN);
+    if(!first&&!second)fail('El PIN de Staff es incorrecto.',403);
+    const id=first?'staff1':'staff2',now=local();
+    const proof=signed({kind:'staff',id,date:now.date,exp:Date.now()+10*60*1000});
+    return send(200,{proof,name:normalize(staff()[id]),date:now.date,time:now.time});
    }
    if(action==='register'){
-    await rate(req,'register',35,300);const b=body(req),proof=verify(b.proof,'gps'),now=local();
-    if(!proof||proof.date!==now.date)fail('La verificación de ubicación venció. Vuelve a verificar tu GPS.');
-    const geo=location(b.geo),role=b.role,STAFF=staff();if(!['operario','staff'].includes(role))fail('Selecciona un tipo de personal.');
+    await rate(req,'register',60,300);
+    const b=body(req),now=local(),role=b.role,STAFF=staff();
+    if(!['operario','staff'].includes(role))fail('Selecciona un tipo de personal.');
     if(typeof b.dni!=='string'||!/^\d{8}$/.test(b.dni))fail('Ingresa un DNI de 8 dígitos.');
-    let name,arrival=proof.time,staffId=null;
+    let name,arrival,staffId=null,geo={};
     if(role==='staff'){
-     staffId=b.staffId;if(typeof staffId!=='string'||!Object.hasOwn(STAFF,staffId))fail('Selecciona un integrante de Staff.');
-     await rate(req,'staff-pin',15,600);
-     if(!equal(b.pin,staffId==='staff1'?process.env.STAFF_1_PIN:process.env.STAFF_2_PIN))fail('Código de Staff incorrecto.',403);
+     const session=verify(b.proof,'staff');
+     if(!session||session.date!==now.date||!Object.hasOwn(STAFF,session.id))fail('Vuelve a ingresar tu PIN de Staff.',403);
+     staffId=session.id;
      name=normalize(STAFF[staffId]);arrival=b.arrival;
-     if(typeof arrival!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(arrival)||arrival>now.time)fail('Hora de ingreso de Staff inválida o futura.');
+     if(typeof arrival!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(arrival)||arrival>now.time)fail('Ingresa una hora válida que no sea posterior a la hora actual.');
     }else{
+     const proof=verify(b.proof,'gps');
+     if(!proof||proof.date!==now.date)fail('Vuelve a verificar tu ubicación.');
+     geo=location(b.geo);
+     arrival=proof.time;
      name=normalize(b.name);if(name.length<5||name.length>100||name.split(' ').length<2||!/^\p{L}[\p{L}\p{M} .'’-]*$/u.test(name))fail('Ingresa tus apellidos y nombres completos.');
      if(Object.values(STAFF).map(normalize).includes(name))fail('Selecciona Staff para este nombre.');
     }

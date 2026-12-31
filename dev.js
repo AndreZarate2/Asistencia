@@ -1,5 +1,5 @@
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path'),handler=require('./api/attendance');
-const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8'};
+const types={'.svg':'image/svg+xml','.woff2':'font/woff2','.webp':'image/webp','.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8'};
 const port=Number(process.env.PORT)||3000;
 http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://localhost');
@@ -10,6 +10,6 @@ http.createServer(async(req,res)=>{
   return handler(req,res);
  }
  const filename=u.pathname==='/'?'index.html':u.pathname.slice(1);
- if(!/^(index\.html|admin\.html|app\.js|admin\.js|styles\.css)$/.test(filename)){res.writeHead(404);return res.end('Not found')}
+ if(!/^(assets\/(dm\.woff2|barlow\.woff2|icons\.svg)|obra\.webp|index\.html|admin\.html|app\.js|admin\.js|styles\.css)$/.test(filename)){res.writeHead(404);return res.end('Not found')}
  const full=path.join(__dirname,'public',filename);res.setHeader('Content-Type',types[path.extname(full)]);fs.createReadStream(full).pipe(res)
 }).listen(port,()=>console.log('Vista local: http://localhost:'+port));
