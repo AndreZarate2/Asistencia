@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#163047"><title>Asistencia | Control de obra</title><link rel="stylesheet" href="/styles.css"><script defer src="/app.js"></script></head>
+<body><header class="topbar"><a class="brand" href="/"><span class="brandmark">CO</span><span><b id="projectName">Control de obra</b><small>CONTROL DE OBRA</small></span></a><a class="navlink" href="/admin.html">Panel administrador <span>↗</span></a></header>
+<main class="layout">
+<section class="intro"><div class="kicker"><span class="dot"></span> REGISTRO DIARIO</div><h1>Marca tu asistencia</h1><p>Registra tu ingreso desde la obra. Completa tus datos, verifica tu ubicación y firma.</p>
+<div class="clock"><span id="dateText">Hora de Lima, Perú</span><strong id="clockText">--:--:--</strong><span>Hora oficial del servidor</span></div>
+<div class="info"><h2>Horario de trabajo</h2><div><span>Ingreso de operarios</span><b>Hasta 7:10 a. m.</b></div><div><span>Salida de lunes a viernes</span><b>5:00 p. m.</b></div><div><span>Salida los sábados</span><b>1:00 p. m.</b></div><p>Después de las 7:10 a. m., tu ingreso se registra como tardanza. Staff declara su hora de entrada.</p></div>
+<div class="siteinfo"><span class="siteicon">⌖</span><div><b>Zona de registro</b><p>Proyecto de construcción<br>Perímetro autorizado: 20 m</p></div></div>
+</section>
+<section class="card">
+<div class="formhead"><h2>Registro de ingreso</h2><span class="pill">PERSONAL DE OBRA</span></div>
+<div id="service" class="notice warning" role="status" hidden></div>
+<form id="attendanceForm">
+<h3>Datos del personal</h3>
+<div class="segments"><label><input type="radio" name="role" value="operario" checked><span>Operario</span></label><label><input type="radio" name="role" value="staff"><span>Staff</span></label></div>
+<div id="operarioFields"><label class="field">Apellidos y nombres<input id="name" name="name" placeholder="Ej. Pérez García Juan Carlos" maxlength="100" autocomplete="name" required></label></div>
+<div id="staffFields" hidden><label class="field">Integrante de Staff<select id="staffId" required disabled><option value="">Verifica primero tu ubicación</option></select></label><div class="two"><label class="field">Código personal<input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Código de Staff" required disabled></label><label class="field">Hora de ingreso<input id="arrival" type="time" required disabled></label></div></div>
+<label class="field">DNI<input id="dni" name="dni" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="8 dígitos" autocomplete="off" required></label>
+<div class="rule"></div>
+<h3>Verificación de ubicación</h3><div id="geoBox" class="geo"><div class="location-icon">⌖</div><div><b id="geoTitle">Ubicación pendiente</b><p id="geoMessage">Activa el GPS y permite el acceso a tu ubicación precisa.</p></div></div>
+<button type="button" id="locate" class="button secondary wide">Verificar mi ubicación</button>
+<div class="rule"></div>
+<h3>Firma de asistencia</h3>
+<div class="signaturetabs"><button type="button" id="drawTab" class="selected">Dibujar firma</button><button type="button" id="uploadTab">Subir imagen</button></div>
+<div id="drawArea"><div class="signatureWrap"><canvas id="signature" width="720" height="220" aria-label="Área para dibujar tu firma"></canvas><span id="signatureHint">Firma aquí con tu dedo o mouse</span></div><button class="textbutton" type="button" id="clear">Borrar firma</button></div>
+<div id="uploadArea" hidden><label class="uploadlabel"><input type="file" id="signatureFile" accept="image/png,image/jpeg,image/webp"><span>Seleccionar imagen JPG, PNG o WEBP</span><img id="signaturePreview" alt="Vista previa de la firma" hidden></label></div>
+<label class="consent"><input id="consent" type="checkbox" required><span>Confirmo que mis datos y firma son correctos. Autorizo su uso y la comprobación puntual de mi ubicación para el control de asistencia del proyecto.</span></label>
+<div id="message" role="alert" class="notice" hidden></div>
+<button type="submit" class="button primary wide" id="submit">Registrar asistencia <span>→</span></button>
+<p class="fineprint">Tu firma y DNI solo estarán disponibles para el administrador. La hora de salida es programada, no una marcación real.</p>
+</form>
+<div id="success" hidden class="success"><div class="checkmark">✓</div><h2>Asistencia registrada</h2><p id="successName"></p><div class="successdetails" id="successDetails"></div><button id="newRecord" class="button secondary wide">Registrar otra asistencia</button></div>
+</section></main><footer>CONTROL DE OBRA <span>·</span> Control de asistencia del personal</footer></body></html>

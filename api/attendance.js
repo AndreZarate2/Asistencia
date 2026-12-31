@@ -1,0 +1,91 @@
+const crypto=require('node:crypto');
+const {local,location,normalize,schedule,staff,center,fail}=require('../lib/rules');
+const URL=()=>process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL;
+const TOKEN=()=>process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN;
+const SECRET=()=>process.env.SESSION_SECRET;
+const configured=()=>Boolean(URL()&&TOKEN()&&SECRET()?.length>=32&&process.env.ADMIN_PASSWORD?.length>=12&&process.env.STAFF_1_PIN?.length>=6&&process.env.STAFF_2_PIN?.length>=6&&process.env.STAFF_1_NAME&&process.env.STAFF_2_NAME&&process.env.SITE_LAT&&process.env.SITE_LON&&Number.isFinite(center().lat)&&Math.abs(center().lat)<=90&&Number.isFinite(center().lon)&&Math.abs(center().lon)<=180&&process.env.PROJECT_NAME&&process.env.PDF_TEMPLATE_BASE64);
+function hash(s){return crypto.createHmac('sha256',SECRET()).update(s).digest('hex')}
+function equal(a,b){if(typeof a!=='string'||typeof b!=='string')return false;return crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(),crypto.createHash('sha256').update(b).digest())}
+function signed(data){const raw=Buffer.from(JSON.stringify(data)).toString('base64url');return raw+'.'+hash(raw)}
+function verify(token,kind){try{const [raw,tag]=String(token||'').split('.');if(!equal(tag,hash(raw)))return null;const v=JSON.parse(Buffer.from(raw,'base64url'));return v.kind===kind&&Date.now()<v.exp?v:null}catch{return null}}
+function key(){return crypto.createHash('sha256').update('attendance-storage:'+SECRET()).digest()}
+function encrypt(v){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key(),iv);const b=Buffer.concat([c.update(JSON.stringify(v)),c.final()]);return Buffer.concat([iv,c.getAuthTag(),b]).toString('base64')}
+function decrypt(v){const b=Buffer.from(v,'base64'),d=crypto.createDecipheriv('aes-256-gcm',key(),b.subarray(0,12));d.setAuthTag(b.subarray(12,28));return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]).toString())}
+async function redis(...args){
+ const r=await fetch(URL(),{method:'POST',headers:{Authorization:'Bearer '+TOKEN(),'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
+ if(!r.ok)throw Error('Storage unavailable');const j=await r.json();if(j.error)throw Error('Storage error');return j.result
+}
+async function rate(req,scope,limit,seconds){
+ const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();
+ const k='asistencia:r:'+scope+':'+hash(ip);
+ const hits=await redis('EVAL',"local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]); end; return n",1,k,seconds);
+ if(hits>limit)fail('Demasiados intentos. Espera unos minutos y vuelve a intentar.',429)
+}
+function body(req){let b=req.body;if(typeof b==='string') {try{b=JSON.parse(b)}catch{fail('Solicitud inválida')}};if(!b||typeof b!=='object')fail('Solicitud inválida');return b}
+function admin(req){const raw=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ar_session='))?.slice(11);if(!verify(raw,'admin'))fail('Inicia sesión como administrador.',401)}
+function cookie(value,maxAge){return 'ar_session='+value+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age='+maxAge}
+function datestring(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||isNaN(Date.parse(value))||new Date(value+'T00:00:00Z').toISOString().slice(0,10)!==value)fail('Fecha inválida.');return value}
+function jpg(sig){
+ if(typeof sig!=='string'||sig.length>180000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(sig))fail('Firma inválida. Dibuja o sube una imagen válida.');
+ const b=Buffer.from(sig.split(',')[1],'base64');if(b.length<200||b[0]!==255||b[1]!==216||b.at(-2)!==255||b.at(-1)!==217)fail('Imagen de firma inválida.');
+ // Parse JPEG dimensions and restrict huge/invalid images before storing.
+ let i=2;while(i+4<b.length){if(b[i++]!==255)break;while(b[i]===255)i++;const m=b[i++];if(m===0xda||m===0xd9)break;const len=b.readUInt16BE(i);if(len<2||i+len>b.length)break;
+ if([0xc0,0xc1,0xc2].includes(m)&&len>=8){const h=b.readUInt16BE(i+3),w=b.readUInt16BE(i+5);if(h<1||w<1||h>1000||w>1500)fail('Firma demasiado grande.');return sig}i+=len
+ }fail('No se pudo validar la firma.')
+}
+async function rows(date){
+ const result=await redis('HVALS','asistencia:day:'+date);
+ return (result||[]).map(decrypt).sort((a,b)=>a.arrival.localeCompare(b.arrival)||a.name.localeCompare(b.name,'es'))
+}
+module.exports=async function handler(req,res){
+ res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json; charset=utf-8');
+ const send=(status,v)=>res.status(status).json(v);
+ const action=String(req.query?.action||'status');
+ try{
+  if(action==='status'&&req.method==='GET')return send(200,{ready:configured(),project:process.env.PROJECT_NAME||'Control de obra',...local()});
+  if(!configured())fail('La aplicación todavía necesita una base de datos privada y credenciales de administración. No se guardó ningún registro.',503);
+  if(req.method==='POST'){
+   const origin=req.headers.origin,host=req.headers.host;if(origin&&new URL(origin).host!==host)fail('Origen no permitido.',403);
+   if(action==='check'){
+    await rate(req,'check',60,300);const geo=location(body(req).geo),now=local();schedule('staff',now.time,now.weekday);return send(200,{...now,...geo,staff:staff(),proof:signed({kind:'gps',exp:Date.now()+10*60*1000,date:now.date,time:now.time})})
+   }
+   if(action==='register'){
+    await rate(req,'register',35,300);const b=body(req),proof=verify(b.proof,'gps'),now=local();
+    if(!proof||proof.date!==now.date)fail('La verificación de ubicación venció. Vuelve a verificar tu GPS.');
+    const geo=location(b.geo),role=b.role,STAFF=staff();if(!['operario','staff'].includes(role))fail('Selecciona un tipo de personal.');
+    if(typeof b.dni!=='string'||!/^\d{8}$/.test(b.dni))fail('Ingresa un DNI de 8 dígitos.');
+    let name,arrival=proof.time,staffId=null;
+    if(role==='staff'){
+     staffId=b.staffId;if(!Object.hasOwn(STAFF,staffId))fail('Selecciona un integrante de Staff.');
+     await rate(req,'staff-pin',15,600);
+     if(!equal(b.pin,staffId==='staff1'?process.env.STAFF_1_PIN:process.env.STAFF_2_PIN))fail('Código de Staff incorrecto.',403);
+     name=normalize(STAFF[staffId]);arrival=b.arrival;
+     if(typeof arrival!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(arrival)||arrival>now.time)fail('Hora de ingreso de Staff inválida o futura.');
+    }else{
+     name=normalize(b.name);if(name.length<5||name.length>100||name.split(' ').length<2||!/^\p{L}[\p{L}\p{M} .'’-]*$/u.test(name))fail('Ingresa tus apellidos y nombres completos.');
+     if(Object.values(STAFF).map(normalize).includes(name))fail('Selecciona Staff para este nombre.');
+    }
+    if(b.consent!==true)fail('Confirma el uso de datos para el registro de asistencia.');
+    const shifts=schedule(role,arrival,now.weekday);schedule('staff',now.time,now.weekday);
+    const signature=jpg(b.signature);
+    const record={name,dni:b.dni,role,staffId,arrival,...shifts,signature,...geo,date:now.date,registeredAt:new Date().toISOString()};
+    const fld=hash('dni:'+b.dni),day='asistencia:day:'+now.date,staffKey='asistencia:staff:'+now.date;
+    const stored=await redis('EVAL',"if redis.call('HEXISTS',KEYS[1],ARGV[1])==1 then return 0 end; if ARGV[3]~='' and redis.call('HEXISTS',KEYS[2],ARGV[3])==1 then return 0 end; redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]); if ARGV[3]~='' then redis.call('HSET',KEYS[2],ARGV[3],ARGV[1]) end; return 1",2,day,staffKey,fld,encrypt(record),staffId||'');
+    if(stored!==1)fail('Este DNI o integrante de Staff ya registró asistencia hoy.',409);
+    return send(201,{name,arrival,departure:shifts.departure,status:shifts.status,date:now.date})
+   }
+   if(action==='login'){
+    await rate(req,'login',10,600);if(!equal(body(req).password,process.env.ADMIN_PASSWORD))fail('Contraseña incorrecta.',401);
+    res.setHeader('Set-Cookie',cookie(signed({kind:'admin',exp:Date.now()+8*3600000,nonce:crypto.randomBytes(16).toString('hex')}),28800));return send(200,{ok:true})
+   }
+   if(action==='logout'){res.setHeader('Set-Cookie',cookie('',0));return send(200,{ok:true})}
+  }
+  if(req.method==='GET'&&['records','pdf'].includes(action)){
+   admin(req);const date=datestring(req.query.date||local().date),data=await rows(date);
+   if(action==='records')return send(200,{date,records:data});
+   const {attendancePDF}=require('../lib/pdf');const pdf=await attendancePDF(data,date,process.env.RESPONSABLE,process.env.PDF_TEMPLATE_BASE64);
+   res.setHeader('Content-Type','application/pdf');res.setHeader('Content-Disposition','inline; filename="Asistencia-'+date+'.pdf"');return res.status(200).send(pdf)
+  }
+  fail('Acción no encontrada.',404)
+ }catch(e){if(!e.status)console.error('Attendance request failed:',e.name);return send(e.status||500,{error:e.status?e.message:'No se pudo completar la operación. Intenta nuevamente.'})}
+};
