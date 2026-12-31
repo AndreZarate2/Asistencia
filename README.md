@@ -1,6 +1,6 @@
 # Control de asistencia de obra
 
-Aplicación web móvil con API Node.js para Vercel. El repositorio contiene únicamente código genérico. Los datos de obra, coordenadas, nombres, formato PDF en blanco, contraseñas y credenciales se configuran como variables privadas en Vercel. Las asistencias se guardan en una instancia privada de Redis, cifradas por la aplicación. Nunca guardar registros, DNI, firmas, coordenadas, nombres del personal ni credenciales en un repositorio público.
+Aplicación web móvil con API Node.js para Vercel. El repositorio contiene únicamente código genérico. Los datos de obra, coordenadas, nombres, formato PDF en blanco, contraseñas y credenciales se configuran como variables privadas en Vercel. Las asistencias se guardan en un almacén privado de Vercel Blob o en Redis, cifradas por la aplicación. Nunca guardar registros, DNI, firmas, coordenadas, nombres del personal ni credenciales en un repositorio público.
 
 ## Reglas
 - Radio de 20 m alrededor de las coordenadas configuradas y precisión GPS reportada máxima de 20 m. Se valida en servidor al ingresar y al enviar.
@@ -14,7 +14,7 @@ Aplicación web móvil con API Node.js para Vercel. El repositorio contiene úni
 ## Despliegue en Vercel
 1. Importa este repositorio desde [New Project](https://vercel.com/new). Framework Preset: Other. `vercel.json` declara el directorio público y las funciones. 
 2. Cumple las condiciones del plan: Hobby es personal/no comercial; un uso profesional necesita un plan permitido para tal propósito.
-3. En Vercel Marketplace conecta una base de datos privada Upstash Redis (Production, y si se necesita, Preview separado). Verifica que inyecte `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`).
+3. Conecta un almacén PRIVADO de Vercel Blob al proyecto con BLOB_READ_WRITE_TOKEN. Alternativamente, si no se configura Blob, conecta en Vercel Marketplace una base de datos privada Upstash Redis (Production, y si se necesita, Preview separado). Solo para Redis, verifica que inyecte `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`).
 4. Settings → Environment Variables: configura las variables de `.env.example` con los valores privados proporcionados por el responsable del proyecto. `ADMIN_PASSWORD` debe tener mínimo 12 caracteres, `SESSION_SECRET` al menos 32 y los códigos Staff mínimo 6, distintos. El nombre del responsable es opcional (si se deja vacío se conserva el original de la plantilla). Nunca subir el archivo privado a GitHub.
 5. Redeploy para aplicar las variables. La URL de producción HTTPS con `/` es el formulario y `/admin.html` el panel. Prueba en obra desde un móvil con ubicación precisa. En el panel administra la fecha, filtros, tardanzas, firma y descarga/impresión del PDF.
 

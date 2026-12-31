@@ -1,9 +1,11 @@
 const crypto=require('node:crypto');
 const {local,location,normalize,schedule,staff,center,fail}=require('../lib/rules');
-const URL=()=>process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL;
+const redisUrl=()=>process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL;
 const TOKEN=()=>process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN;
 const SECRET=()=>process.env.SESSION_SECRET;
-const configured=()=>Boolean(URL()&&TOKEN()&&SECRET()?.length>=32&&process.env.ADMIN_PASSWORD?.length>=12&&process.env.STAFF_1_PIN?.length>=6&&process.env.STAFF_2_PIN?.length>=6&&process.env.STAFF_1_NAME&&process.env.STAFF_2_NAME&&process.env.SITE_LAT&&process.env.SITE_LON&&Number.isFinite(center().lat)&&Math.abs(center().lat)<=90&&Number.isFinite(center().lon)&&Math.abs(center().lon)<=180&&process.env.PROJECT_NAME&&process.env.PDF_TEMPLATE_BASE64);
+const blob=require('../lib/blob-store').storage();
+const useBlob=()=>Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+const configured=()=>Boolean((useBlob()||(redisUrl()&&TOKEN()))&&SECRET()?.length>=32&&process.env.ADMIN_PASSWORD?.length>=12&&process.env.STAFF_1_PIN?.length>=6&&process.env.STAFF_2_PIN?.length>=6&&process.env.STAFF_1_NAME&&process.env.STAFF_2_NAME&&process.env.SITE_LAT&&process.env.SITE_LON&&Number.isFinite(center().lat)&&Math.abs(center().lat)<=90&&Number.isFinite(center().lon)&&Math.abs(center().lon)<=180&&process.env.PROJECT_NAME&&process.env.PDF_TEMPLATE_BASE64);
 function hash(s){return crypto.createHmac('sha256',SECRET()).update(s).digest('hex')}
 function equal(a,b){if(typeof a!=='string'||typeof b!=='string')return false;return crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(),crypto.createHash('sha256').update(b).digest())}
 function signed(data){const raw=Buffer.from(JSON.stringify(data)).toString('base64url');return raw+'.'+hash(raw)}
@@ -12,12 +14,22 @@ function key(){return crypto.createHash('sha256').update('attendance-storage:'+S
 function encrypt(v){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key(),iv);const b=Buffer.concat([c.update(JSON.stringify(v)),c.final()]);return Buffer.concat([iv,c.getAuthTag(),b]).toString('base64')}
 function decrypt(v){const b=Buffer.from(v,'base64'),d=crypto.createDecipheriv('aes-256-gcm',key(),b.subarray(0,12));d.setAuthTag(b.subarray(12,28));return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]).toString())}
 async function redis(...args){
- const r=await fetch(URL(),{method:'POST',headers:{Authorization:'Bearer '+TOKEN(),'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
+ const r=await fetch(redisUrl(),{method:'POST',headers:{Authorization:'Bearer '+TOKEN(),'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('Storage unavailable');const j=await r.json();if(j.error)throw Error('Storage error');return j.result
 }
+const requests=new Map();
 async function rate(req,scope,limit,seconds){
  const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();
  const k='asistencia:r:'+scope+':'+hash(ip);
+ if(useBlob()){
+  if(scope==='login'||scope==='staff-pin')return blob.limit(hash(k),limit,seconds);
+  const now=Date.now();
+  if(requests.size>5000)requests.clear();
+  let item=requests.get(k);
+  if(!item||item.until<=now){item={count:0,until:now+seconds*1000};requests.set(k,item)}
+  if(++item.count>limit)fail('Demasiados intentos. Reintenta en unos minutos.',429);
+  return;
+ }
  const hits=await redis('EVAL',"local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]); end; return n",1,k,seconds);
  if(hits>limit)fail('Demasiados intentos. Espera unos minutos y vuelve a intentar.',429)
 }
@@ -34,7 +46,7 @@ function jpg(sig){
  }fail('No se pudo validar la firma.')
 }
 async function rows(date){
- const result=await redis('HVALS','asistencia:day:'+date);
+ const result=useBlob()?await blob.entries(date):await redis('HVALS','asistencia:day:'+date);
  return (result||[]).map(decrypt).sort((a,b)=>a.arrival.localeCompare(b.arrival)||a.name.localeCompare(b.name,'es'))
 }
 module.exports=async function handler(req,res){
@@ -42,10 +54,14 @@ module.exports=async function handler(req,res){
  const send=(status,v)=>res.status(status).json(v);
  const action=String(req.query?.action||'status');
  try{
-  if(action==='status'&&req.method==='GET')return send(200,{ready:configured(),project:process.env.PROJECT_NAME||'Control de obra',...local()});
+  if(action==='status'&&req.method==='GET'){
+   if(configured()&&useBlob())await blob.health();
+   return send(200,{ready:configured(),project:process.env.PROJECT_NAME||'Control de obra',...local()});
+  }
   if(!configured())fail('La aplicación todavía necesita una base de datos privada y credenciales de administración. No se guardó ningún registro.',503);
   if(req.method==='POST'){
-   const origin=req.headers.origin,host=req.headers.host;if(origin&&new URL(origin).host!==host)fail('Origen no permitido.',403);
+   if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))fail('Se requiere JSON.',415);
+   const origin=req.headers.origin,host=req.headers.host;if(origin&&new URL(origin).host!==host&&new URL(origin).host!==req.headers['x-forwarded-host'])fail('Origen no permitido.',403);
    if(action==='check'){
     await rate(req,'check',60,300);const geo=location(body(req).geo),now=local();schedule('staff',now.time,now.weekday);return send(200,{...now,...geo,staff:staff(),proof:signed({kind:'gps',exp:Date.now()+10*60*1000,date:now.date,time:now.time})})
    }
@@ -56,7 +72,7 @@ module.exports=async function handler(req,res){
     if(typeof b.dni!=='string'||!/^\d{8}$/.test(b.dni))fail('Ingresa un DNI de 8 dígitos.');
     let name,arrival=proof.time,staffId=null;
     if(role==='staff'){
-     staffId=b.staffId;if(!Object.hasOwn(STAFF,staffId))fail('Selecciona un integrante de Staff.');
+     staffId=b.staffId;if(typeof staffId!=='string'||!Object.hasOwn(STAFF,staffId))fail('Selecciona un integrante de Staff.');
      await rate(req,'staff-pin',15,600);
      if(!equal(b.pin,staffId==='staff1'?process.env.STAFF_1_PIN:process.env.STAFF_2_PIN))fail('Código de Staff incorrecto.',403);
      name=normalize(STAFF[staffId]);arrival=b.arrival;
@@ -69,9 +85,12 @@ module.exports=async function handler(req,res){
     const shifts=schedule(role,arrival,now.weekday);schedule('staff',now.time,now.weekday);
     const signature=jpg(b.signature);
     const record={name,dni:b.dni,role,staffId,arrival,...shifts,signature,...geo,date:now.date,registeredAt:new Date().toISOString()};
+    if(useBlob())await blob.insert(now.date,record,encrypt,decrypt);
+    else {
     const fld=hash('dni:'+b.dni),day='asistencia:day:'+now.date,staffKey='asistencia:staff:'+now.date;
     const stored=await redis('EVAL',"if redis.call('HEXISTS',KEYS[1],ARGV[1])==1 then return 0 end; if ARGV[3]~='' and redis.call('HEXISTS',KEYS[2],ARGV[3])==1 then return 0 end; redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]); if ARGV[3]~='' then redis.call('HSET',KEYS[2],ARGV[3],ARGV[1]) end; return 1",2,day,staffKey,fld,encrypt(record),staffId||'');
     if(stored!==1)fail('Este DNI o integrante de Staff ya registró asistencia hoy.',409);
+    }
     return send(201,{name,arrival,departure:shifts.departure,status:shifts.status,date:now.date})
    }
    if(action==='login'){
@@ -80,9 +99,14 @@ module.exports=async function handler(req,res){
    }
    if(action==='logout'){res.setHeader('Set-Cookie',cookie('',0));return send(200,{ok:true})}
   }
-  if(req.method==='GET'&&['records','pdf'].includes(action)){
+  if(req.method==='GET'&&['records','pdf','signature'].includes(action)){
    admin(req);const date=datestring(req.query.date||local().date),data=await rows(date);
-   if(action==='records')return send(200,{date,records:data});
+   if(action==='records')return send(200,{date,records:data.map(({signature,...record})=>({...record,ref:hash(record.dni)}))});
+   if(action==='signature'){
+    const item=data.find(r=>r.registeredAt===req.query.at&&hash(r.dni)===req.query.ref);
+    if(!item)fail('No se encontró la firma.',404);
+    return send(200,{signature:item.signature});
+   }
    const {attendancePDF}=require('../lib/pdf');const pdf=await attendancePDF(data,date,process.env.RESPONSABLE,process.env.PDF_TEMPLATE_BASE64);
    res.setHeader('Content-Type','application/pdf');res.setHeader('Content-Disposition','inline; filename="Asistencia-'+date+'.pdf"');return res.status(200).send(pdf)
   }

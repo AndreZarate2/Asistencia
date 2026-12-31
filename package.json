@@ -1,1 +1,1 @@
-{"name":"control-asistencia-obra","version":"1.0.0","private":true,"engines":{"node":">=20"},"scripts":{"test":"node --test","dev":"node dev.js"},"dependencies":{"pdf-lib":"^1.17.1"}}
+{"name":"control-asistencia-obra","version":"1.0.0","private":true,"engines":{"node":">=20"},"scripts":{"test":"node --test","dev":"node dev.js"},"dependencies":{"@vercel/blob":"^3.0.1","pdf-lib":"^1.17.1"}}
