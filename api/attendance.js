@@ -21,10 +21,11 @@ async function redis(...args){
 const settingsKey='asistencia:settings:v1';
 function decodeSettings(raw){
  const cfg=raw?decrypt(raw):{trial:process.env.OPEN_TRIAL_DEFAULT==='true',revision:0};
- cfg.ids=[1,2].map((n,i)=>{
-  const initial=process.env['STAFF_'+n+'_DNI'];
-  return cfg.ids?.[i]||(/^\d{8}$/.test(initial)?staffCode(initial):null);
- });
+ const defaults=[1,2].map(n=>process.env['STAFF_'+n+'_DNI']).map(dni=>/^\d{8}$/.test(dni)?staffCode(dni):null);
+ // Before migration only the first profile had a provisioned DNI.
+ const previous=cfg.defaults||[defaults[0],null];
+ cfg.ids=defaults.map((value,i)=>value&&value!==previous[i]?value:(cfg.ids?.[i]||value));
+ cfg.defaults=defaults;
  return cfg;
 }
 async function settings(){return decodeSettings(useStore()?await store.settings():await redis('GET',settingsKey))}

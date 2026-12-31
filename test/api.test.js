@@ -101,5 +101,18 @@ test('API: GPS, authentication, registration, duplicate detection, private list'
  assert.equal(storage.get('asistencia:day:2027-01-03').size,1);
  assert.ok(indexes.has('asistencia:staff:2027-01-03'));
  assert.ok(!indexes.has('asistencia:staff:2026-12-31'));
+ // A newly provisioned second DNI must replace a saved temporary value.
+ process.env.STAFF_2_DNI='00432107';
+ const access=await request('staff','POST',{pin:'00432107',dni:'00432107',useDni:true});
+ assert.equal(access.code,200);assert.equal(access.body.name,'PERSON TWO');
+ assert.equal((await request('staff','POST',{pin:settings.ids[1]})).code,403);
+ assert.equal((await request('staff','POST',{pin:'01234567'})).body.name,'PERSON ONE');
+ assert.equal((await request('settings','POST',{trial:false,revision:2,ids:['','87654321']},cookie)).code,200);
+ assert.equal((await request('staff','POST',{pin:'87654321'})).body.name,'PERSON TWO');
+ assert.equal((await request('staff','POST',{pin:'00432107'})).code,403);
+ process.env.ADMIN_PASSWORD='changed-test-password';
+ assert.equal((await request('settings','GET',undefined,cookie)).code,401);
+ assert.equal((await request('login','POST',{password:'test-password-123'})).code,401);
+ assert.equal((await request('login','POST',{password:'changed-test-password'})).code,200);
  }finally{global.fetch=realFetch;global.Date=realDate}
 });
