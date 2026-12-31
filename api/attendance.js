@@ -17,6 +17,32 @@ async function redis(...args){
  const r=await fetch(redisUrl(),{method:'POST',headers:{Authorization:'Bearer '+TOKEN(),'Content-Type':'application/json'},body:JSON.stringify(args),signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error('Storage unavailable');const j=await r.json();if(j.error)throw Error('Storage error');return j.result
 }
+const settingsKey='asistencia:settings:v1';
+function decodeSettings(raw){return raw?decrypt(raw):{trial:process.env.OPEN_TRIAL_DEFAULT==='true',revision:0}}
+async function settings(){return decodeSettings(useBlob()?await blob.settings():await redis('GET',settingsKey))}
+function publicSettings(cfg){return {trial:cfg.trial,dniAccess:!!cfg.ids}}
+function privateSettings(cfg){return {...publicSettings(cfg),names:Object.values(staff()),revision:cfg.revision}}
+function staffCode(dni){return hash('staff-access:'+dni)}
+async function configure(b){
+ if(typeof b.trial!=='boolean'||!Number.isSafeInteger(b.revision))fail('Revisa la configuración.');
+ const ids=b.ids;
+ if(ids!==undefined&&(!Array.isArray(ids)||ids.length!==2||ids.some(x=>typeof x!=='string'||!/^\d{8}$/.test(x))||ids[0]===ids[1]))fail('Ingresa dos DNI diferentes de 8 dígitos.');
+ let next;
+ function edit(raw){
+  const cfg=decodeSettings(raw);
+  if(cfg.revision!==b.revision)fail('La configuración cambió. Vuelve a abrirla.',409);
+  next={...cfg,revision:cfg.revision+1,trial:b.trial};
+  if(ids)next.ids=ids.map(staffCode);
+  return encrypt(next);
+ }
+ if(useBlob())await blob.configure(edit);
+ else{
+  const old=await redis('GET',settingsKey),value=edit(old);
+  const changed=await redis('EVAL',"if (redis.call('GET',KEYS[1]) or '')~=ARGV[1] then return 0 end; redis.call('SET',KEYS[1],ARGV[2]); return 1",1,settingsKey,old||'',value);
+  if(changed!==1)fail('La configuración cambió. Vuelve a abrirla.',409);
+ }
+ return privateSettings(next);
+}
 const requests=new Map();
 async function rate(req,scope,limit,seconds){
  const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();
@@ -56,22 +82,27 @@ module.exports=async function handler(req,res){
  try{
   if(action==='status'&&req.method==='GET'){
    if(configured()&&useBlob())await blob.health();
-   return send(200,{ready:configured(),project:process.env.PROJECT_NAME||'Control de obra',...local()});
+   return send(200,{ready:configured(),...(configured()?publicSettings(await settings()):{}),project:process.env.PROJECT_NAME||'Control de obra',...local()});
   }
   if(!configured())fail('La aplicación todavía necesita una base de datos privada y credenciales de administración. No se guardó ningún registro.',503);
+  if(action==='settings'&&req.method==='GET'){admin(req);return send(200,privateSettings(await settings()))}
   if(req.method==='POST'){
    if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))fail('Se requiere JSON.',415);
    const origin=req.headers.origin,host=req.headers.host;if(origin&&new URL(origin).host!==host&&new URL(origin).host!==req.headers['x-forwarded-host'])fail('Origen no permitido.',403);
+   if(action==='settings'){admin(req);return send(200,await configure(body(req)))}
    if(action==='check'){
-    await rate(req,'check',60,300);const geo=location(body(req).geo),now=local();schedule('staff',now.time,now.weekday);return send(200,{...now,...geo,proof:signed({kind:'gps',exp:Date.now()+10*60*1000,date:now.date,time:now.time})})
+    await rate(req,'check',60,300);const geo=location(body(req).geo),now=local();schedule('staff',now.time,now.weekday,(await settings()).trial);return send(200,{...now,...geo,proof:signed({kind:'gps',exp:Date.now()+10*60*1000,date:now.date,time:now.time})})
    }
    if(action==='staff'){
     const b=body(req);
     await rate(req,'staff-pin',15,600);
-    const first=equal(b.pin,process.env.STAFF_1_PIN),second=equal(b.pin,process.env.STAFF_2_PIN);
-    if(!first&&!second)fail('El PIN de Staff es incorrecto.',403);
+    const cfg=await settings();
+    if(typeof b.pin!=='string'||!/^\d{8}$/.test(b.pin))fail('Ingresa 8 dígitos.',403);
+    const value=cfg.ids?staffCode(b.pin):b.pin;
+    const first=equal(value,cfg.ids?.[0]??process.env.STAFF_1_PIN),second=equal(value,cfg.ids?.[1]??process.env.STAFF_2_PIN);
+    if(!first&&!second)fail(cfg.ids?'El DNI no corresponde al Staff. Verifica los datos o consulta al administrador.':'El PIN de Staff es incorrecto.',403);
     const id=first?'staff1':'staff2',now=local();
-    const proof=signed({kind:'staff',id,date:now.date,exp:Date.now()+10*60*1000});
+    const proof=signed({kind:'staff',id,revision:cfg.revision,date:now.date,exp:Date.now()+10*60*1000});
     return send(200,{proof,name:normalize(staff()[id]),date:now.date,time:now.time});
    }
    if(action==='register'){
@@ -79,11 +110,13 @@ module.exports=async function handler(req,res){
     const b=body(req),now=local(),role=b.role,STAFF=staff();
     if(!['operario','staff'].includes(role))fail('Selecciona un tipo de personal.');
     if(typeof b.dni!=='string'||!/^\d{8}$/.test(b.dni))fail('Ingresa un DNI de 8 dígitos.');
+    const cfg=await settings();
     let name,arrival,staffId=null,geo={};
     if(role==='staff'){
      const session=verify(b.proof,'staff');
-     if(!session||session.date!==now.date||!Object.hasOwn(STAFF,session.id))fail('Vuelve a ingresar tu PIN de Staff.',403);
+     if(!session||session.revision!==cfg.revision||session.date!==now.date||!Object.hasOwn(STAFF,session.id))fail('Vuelve a ingresar tu PIN de Staff.',403);
      staffId=session.id;
+     if(cfg.ids&&!equal(staffCode(b.dni),cfg.ids[staffId==='staff1'?0:1]))fail('Confirma tu DNI de Staff.',403);
      name=normalize(STAFF[staffId]);arrival=b.arrival;
      if(typeof arrival!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(arrival)||arrival>now.time)fail('Ingresa una hora válida que no sea posterior a la hora actual.');
     }else{
@@ -92,10 +125,11 @@ module.exports=async function handler(req,res){
      geo=location(b.geo);
      arrival=proof.time;
      name=normalize(b.name);if(name.length<5||name.length>100||name.split(' ').length<2||!/^\p{L}[\p{L}\p{M} .'’-]*$/u.test(name))fail('Ingresa tus apellidos y nombres completos.');
-     if(Object.values(STAFF).map(normalize).includes(name))fail('Selecciona Staff para este nombre.');
+     if(cfg.ids?.includes(staffCode(b.dni))||Object.values(STAFF).map(normalize).includes(name))fail('Selecciona Staff para este nombre.');
     }
     if(b.consent!==true)fail('Confirma el uso de datos para el registro de asistencia.');
-    const shifts=schedule(role,arrival,now.weekday);schedule('staff',now.time,now.weekday);
+    const shifts=schedule(role,arrival,now.weekday,cfg.trial);schedule('staff',now.time,now.weekday,cfg.trial);
+    if(now.weekday==='Sun'||now.time>shifts.departure)shifts.trial=true;
     const signature=jpg(b.signature);
     const record={name,dni:b.dni,role,staffId,arrival,...shifts,signature,...geo,date:now.date,registeredAt:new Date().toISOString()};
     if(useBlob())await blob.insert(now.date,record,encrypt,decrypt);
@@ -104,7 +138,7 @@ module.exports=async function handler(req,res){
     const stored=await redis('EVAL',"if redis.call('HEXISTS',KEYS[1],ARGV[1])==1 then return 0 end; if ARGV[3]~='' and redis.call('HEXISTS',KEYS[2],ARGV[3])==1 then return 0 end; redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]); if ARGV[3]~='' then redis.call('HSET',KEYS[2],ARGV[3],ARGV[1]) end; return 1",2,day,staffKey,fld,encrypt(record),staffId||'');
     if(stored!==1)fail('Este DNI o integrante de Staff ya registró asistencia hoy.',409);
     }
-    return send(201,{name,arrival,departure:shifts.departure,status:shifts.status,date:now.date})
+    return send(201,{name,arrival,...shifts,date:now.date})
    }
    if(action==='login'){
     await rate(req,'login',10,600);if(!equal(body(req).password,process.env.ADMIN_PASSWORD))fail('Contraseña incorrecta.',401);

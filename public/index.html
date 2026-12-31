@@ -15,6 +15,7 @@
 </div></header>
 <main class="wrap" id="main">
 <div class="notice" id="service" role="status" hidden></div>
+<p id="trialFlag" class="trial" hidden>Modo de prueba · Registro disponible las 24 horas</p>
 <section class="sheet">
 <aside class="poster">
 <div class="watch"><div class="zone"><span class="signal"></span> Lima, Perú</div>
@@ -37,12 +38,12 @@
 <label>Código personal de Staff<span class="field"><i data-i="LockKeyhole"></i><input type="password" id="pin" autocomplete="off" required disabled placeholder="PIN de 8 dígitos" autocapitalize="none" spellcheck="false" inputmode="numeric" maxlength="32"><button class="toggle" data-toggle="pin" type="button" aria-label="Mostrar código"><i data-i="Eye"></i></button></span></label>
 </div>
 <div class="pair">
-<label>DNI<span class="field"><i data-i="IdCard"></i><input required inputmode="numeric" maxlength="8" pattern="[0-9]{8}" id="dni" placeholder="8 dígitos" title="Escribe los 8 dígitos de tu DNI" autocomplete="off"></span></label>
+<label><span id="dniCaption">DNI</span><span class="field"><i data-i="IdCard"></i><input required inputmode="numeric" maxlength="8" pattern="[0-9]{8}" id="dni" placeholder="8 dígitos" title="Escribe los 8 dígitos de tu DNI" autocomplete="off"></span></label>
 <label id="manual" hidden>Hora de entrada<span class="field"><input id="arrival" type="time" required disabled></span></label>
 </div>
 <div id="geoBox" class="checkrow" aria-live="polite"><i data-i="MapPin"></i><div><strong id="geoTitle">Ubicación de obra</strong><small id="geoText">Radio permitido de 20 m</small></div>
 <button id="locate" type="button" class="outline"><i data-i="LocateFixed"></i><span id="geoBtn">Verificar</span></button></div>
-<p class="info" id="staffNote" hidden><i data-i="ShieldCheck"></i>Tu PIN identifica tu nombre. Confírmalo antes de firmar.</p>
+<p class="info" id="staffNote" hidden><i data-i="ShieldCheck"></i><span id="staffHint">Tu PIN identifica tu nombre. Confírmalo antes de firmar.</span></p>
 <div class="notice" id="formError" role="alert" hidden></div>
 <button id="next" class="cta" type="submit" disabled>Continuar <i data-i="ArrowRight"></i></button>
 </form>
@@ -65,6 +66,7 @@
 <div class="notice" hidden id="loginError" role="alert"></div><button type="submit" class="cta" id="enter">Ingresar al panel <i data-i="ArrowRight"></i></button></form></dialog>
 <main id="panel" class="wrap" hidden>
 <div class="toolbar"><div><button class="link" id="back"><i data-i="ArrowLeft"></i>Volver al registro</button><h1>Asistencia del personal</h1></div><a class="cta" id="pdf" target="_blank" rel="noopener"><i data-i="Printer"></i>Imprimir PDF</a></div>
+<div class="configbar"><span id="modeLabel"></span><button class="outline" id="openSettings"><i data-i="IdCard"></i>Configurar Staff y horario</button></div>
 <div id="daybar"><div class="picker"><button class="iconbtn" id="previous" aria-label="Día anterior"><i data-i="ChevronLeft"></i></button><label class="daypick"><span id="dayText"></span><i data-i="CalendarDays"></i><input type="date" id="date" aria-label="Fecha de asistencia"></label><button id="forward" class="iconbtn" aria-label="Día siguiente"><i data-i="ChevronRight"></i></button></div><button id="today" class="outline">Hoy</button><button id="refresh" class="outline" aria-label="Actualizar"><i data-i="RefreshCw"></i><span>Actualizar</span></button></div>
 <div class="stats"><button data-filter="" aria-pressed="true">Asistencias<strong id="total">0</strong></button><button data-filter="Puntual" aria-pressed="false">Puntuales<strong id="onTime">0</strong></button><button data-filter="Tardanza" aria-pressed="false">Tardanzas<strong id="late">0</strong></button><button data-filter="Staff" aria-pressed="false">Staff<strong id="staffCount">0</strong></button></div>
 <section class="ledger"><div class="filters"><span class="field"><i data-i="Search"></i><input id="query" type="search" aria-label="Buscar en registros" placeholder="Buscar por nombre o DNI"></span><select id="filterRole" aria-label="Tipo de personal"><option value="">Todo el personal</option><option value="operario">Operarios</option><option value="staff">Staff</option></select><small id="count"></small></div>
@@ -73,5 +75,19 @@
 <div class="empty" id="empty"><i data-i="CalendarCheck2"></i><span id="emptyText">Cargando registros…</span></div>
 </section><p class="footnote" id="sync"></p>
 </main>
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+<button class="iconbtn close" data-close="settingsDialog" aria-label="Cerrar"><i data-i="X"></i></button>
+<h2 id="settingsTitle">Staff y horario</h2>
+<form id="settingsForm" autocomplete="off">
+<label class="trialControl"><input id="trial" type="checkbox">Permitir pruebas las 24 horas</label>
+<p>Al desactivar las pruebas, el registro cierra a las 5 p. m. de lunes a viernes y a la 1 p. m. los sábados. Los domingos queda cerrado.</p>
+<strong id="accessLabel">Usar DNI como PIN</strong>
+<p>Para asignar o cambiar los accesos, completa ambos DNI. Déjalos vacíos para conservar los accesos actuales.</p>
+<label><span id="name1"></span><span class="field"><input id="id1" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="DNI de 8 dígitos" autocomplete="off"></span></label>
+<label><span id="name2"></span><span class="field"><input id="id2" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="DNI de 8 dígitos" autocomplete="off"></span></label>
+<p>Quien conozca el DNI podrá acceder como Staff. Los PIN anteriores dejarán de funcionar al vincular los dos DNI.</p>
+<div class="notice" id="settingsError" role="alert" hidden></div>
+<button type="submit" id="saveSettings" class="cta">Guardar cambios</button>
+</form></dialog>
 <dialog id="viewSignature" aria-labelledby="signatureTitle"><button class="iconbtn close" data-close="viewSignature" aria-label="Cerrar"><i data-i="X"></i></button><h2 id="signatureTitle">Firma de asistencia</h2><p id="signatureName"></p><img id="picture" alt="Firma de asistencia"></dialog>
 </body></html>

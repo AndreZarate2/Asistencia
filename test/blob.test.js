@@ -17,6 +17,8 @@ function simulate(){
 }
 test('Concurrent updates, duplicates and Staff in private storage',async()=>{
  const s=simulate();await s.health();
+ assert.equal(await s.settings(),undefined);await s.configure(()=> 'v1');
+ await s.configure(old=>old+'2');assert.equal(await s.settings(),'v12');
  const save=(dni,staffId)=>s.insert('2026-01-01',{dni,staffId},JSON.stringify,JSON.parse);
  await Promise.all([save('1'),save('2'),save('3','staff1')]);
  await assert.rejects(save('4','staff1'),{status:409});

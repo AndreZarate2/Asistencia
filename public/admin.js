@@ -19,7 +19,38 @@ $('loginForm').onsubmit=async e=>{
   $('date').value=$('date').max=localDay();window.scrollTo(0,0);await load();
  }catch(e){message('loginError',e.message)}finally{restore()}
 };
+const config=$('settingsDialog');
+let savedRevision;
+config.onclose=()=>{$('settingsForm').reset();$('name1').textContent=$('name2').textContent='';message('settingsError')};
+$('openSettings').onclick=async()=>{
+ const restore=wait($('openSettings'),'Cargando…');
+ try{
+  const cfg=await api('settings');
+  if(!active)return;
+  savedRevision=cfg.revision;
+  $('trial').checked=cfg.trial;
+  $('name1').textContent=cfg.names[0];$('name2').textContent=cfg.names[1];
+  $('accessLabel').textContent=cfg.dniAccess?'DNI como PIN activo':'Usar DNI como PIN';
+  config.showModal();
+ }catch(e){if(e.status===401){leave();signin()}else message('dashError',e.message)}finally{restore()}
+};
+$('settingsForm').onsubmit=async e=>{
+ e.preventDefault();message('settingsError');
+ const ids=[$('id1').value.trim(),$('id2').value.trim()];
+ const body={revision:savedRevision,trial:$('trial').checked};
+ if(ids.some(Boolean)){
+  if(ids[0]===ids[1]||ids.some(v=>!/^\d{8}$/.test(v)))return message('settingsError','Escribe dos DNI distintos de 8 dígitos.');
+  body.ids=ids;
+ }
+ const restore=wait($('saveSettings'),'Guardando…');
+ try{
+  const cfg=await api('settings',body);
+  config.close();setMode(cfg);roleChanged();step(false);$('done').hidden=true;$('progress').hidden=false;
+  $('modeLabel').textContent='Guardado · '+$('modeLabel').textContent;
+ }catch(e){if(e.status===401){leave();signin()}else message('settingsError',e.message)}finally{restore()}
+};
 function leave(){
+ config.close();
  active=false;++revision;working=false;rows=[];filter='';$('query').value=$('filterRole').value='';
  $('viewSignature').close();$('records').replaceChildren();$('pdf').removeAttribute('href');$('panel').hidden=$('logout').hidden=true;
  $('main').hidden=$('openAdmin').hidden=false;window.scrollTo(0,0);
@@ -51,7 +82,7 @@ function render(){
  $('records').replaceChildren();
  for(const r of visible){
   const tr=document.createElement('tr');const title=cell(tr,'',r.name);
-  const sub=document.createElement('small');sub.textContent=r.role==='staff'?'Staff':'Operario';title.append(sub);
+  const sub=document.createElement('small');sub.textContent=(r.role==='staff'?'Staff':'Operario')+(r.trial?' · Prueba':'');title.append(sub);
   cell(tr,'DNI',r.dni);cell(tr,'Entrada',r.arrival);cell(tr,'Salida prevista',r.departure);
   const tag=document.createElement('span');tag.className='tag '+r.status;tag.textContent=r.status;cell(tr,'Estado','').append(tag);
   cell(tr,'GPS',r.role==='staff'?'No aplica':r.distance+' m');

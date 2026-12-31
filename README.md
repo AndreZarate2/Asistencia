@@ -2,6 +2,12 @@
 
 Aplicación web móvil con API Node.js para Vercel. El repositorio contiene únicamente código genérico. Los datos de obra, coordenadas, nombres, formato PDF en blanco, contraseñas y credenciales se configuran como variables privadas en Vercel. Las asistencias se guardan en un almacén privado de Vercel Blob o en Redis, cifradas por la aplicación. Nunca guardar registros, DNI, firmas, coordenadas, nombres del personal ni credenciales en un repositorio público.
 
+## Pruebas y acceso del Staff
+
+El administrador puede abrir «Configurar Staff y horario», ingresar ambos DNI de 8 dígitos y guardar. Desde entonces cada persona usa su DNI una sola vez por marcación y los PIN anteriores quedan desactivados. Usar el DNI como único factor permite la suplantación si se conoce el documento. Es recomendable usar PIN independientes en producción.
+
+La opción de pruebas acepta entradas fuera de jornada, incluidos domingos, y las señala en el panel y el PDF. Se mantienen las verificaciones de GPS de operarios, firma, fecha, hora futura y duplicados. Los registros de prueba se guardan en la hoja del día. OPEN_TRIAL_DEFAULT solo se aplica antes del primer guardado en el panel.
+
 ## Reglas
 - Radio de 20 m alrededor de las coordenadas configuradas y precisión GPS reportada máxima de 20 m. Solo para operarios. La primera validación ocurre al pulsar Verificar o Continuar y se repite al enviar.
 - Hora Perú (America/Lima), determinada en servidor al obtener la primera verificación GPS válida; si vence a los 10 minutos, se verifica y toma una nueva hora. Operarios puntuales hasta 07:10 inclusive; a partir de 07:11, tardanza. Se permite registrar tardanzas hasta el cierre.

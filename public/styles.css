@@ -176,3 +176,13 @@ main{padding-top:14px}.poster{height:128px}.watch{padding:18px 0 0 18px}
 @media(min-width:801px){.filters .field{width:300px}}
 @media(max-width:910px) and (min-width:801px){.schedule{gap:10px;font-size:11.5px}.schedule span+span:before{margin-right:4px}.time{font-size:7.3vw}}
 @media(max-width:370px){.daypick{font-size:12px;padding-inline:3px;gap:4px}}
+
+.trial,.configbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:14px 0;font-size:14px;font-weight:600}
+.trial{background:#fff1bd;border-radius:8px;padding:10px 16px}
+.configbar{padding:14px 0;border-bottom:1px solid #deded7}
+#settingsForm{gap:13px}
+#settingsForm p{color:#585952;font-size:13px;line-height:1.45;margin:0}
+#settingsForm .trialControl{display:flex;align-items:center;gap:10px;font-size:15px}
+.trialControl input{width:20px;height:20px;accent-color:#242721}
+#settingsDialog{max-height:90dvh;overflow-y:auto}
+#accessLabel{margin-top:6px}

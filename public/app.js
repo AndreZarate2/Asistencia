@@ -18,6 +18,15 @@ async function api(action,body,params={}){
 const fmtDate=iso=>iso.split('-').reverse().join('/');
 const fmtTime=value=>{const [h,m]=value.split(':');return (Number(h)%12||12)+':'+m+(+h>=12?' p. m.':' a. m.')};
 const tz='America/Lima';
+let dniAccess=false;
+function setMode(cfg){
+ dniAccess=cfg.dniAccess;
+ $('trialFlag').hidden=!cfg.trial;
+ $('modeLabel').textContent=(cfg.trial?'Pruebas 24 h':'Horario normal')+' · '+(dniAccess?'DNI como PIN activo':'PIN de Staff actual');
+ $('staff').hidden=$('pin').disabled=!staffMode||dniAccess;
+ $('dniCaption').textContent=staffMode&&dniAccess?'DNI de Staff':'DNI';
+ $('staffHint').textContent=dniAccess?'Tu DNI es tu PIN. Confirma tu nombre antes de firmar.':'Usa tu PIN personal hasta que el administrador vincule los DNI.';
+}
 let offset=0,ready=false,day='',staffMode=false,proof=null,busy=false,session=null;
 const now=()=>new Date(Date.now()+offset);
 const dateIso=d=>new Intl.DateTimeFormat('sv-SE',{timeZone:tz}).format(d);
@@ -40,7 +49,7 @@ async function syncTime(){
   const s=await api('status');
   offset=Date.parse(s.date+'T'+s.seconds+'-05:00')-Date.now();
   $('project').textContent=s.project;document.title=s.project+' · Asistencia';
-  ready=s.ready;paintClock();message('service',ready?'':'El registro aún no está disponible. Contacta al responsable de obra.');
+  ready=s.ready;if(ready)setMode(s);paintClock();message('service',ready?'':'El registro aún no está disponible. Contacta al responsable de obra.');
  }catch{ready=false;message('service','No hay conexión con el servidor. Revisa tu conexión y vuelve a cargar la página.')}
  if(!busy)$('next').disabled=!ready;
 }
@@ -57,7 +66,9 @@ function resetGPS(){proof=null;stateGPS('','Ubicación de obra','Radio permitido
 function roleChanged(){
  staffMode=$('details').elements.role.value==='staff';
  $('worker').hidden=$('name').disabled=$('geoBox').hidden=$('limit').hidden=staffMode;
- $('manual').hidden=$('staff').hidden=$('arrival').disabled=$('pin').disabled=$('staffNote').hidden=!staffMode;
+ $('manual').hidden=$('arrival').disabled=$('staffNote').hidden=!staffMode;
+ $('staff').hidden=$('pin').disabled=!staffMode||dniAccess;
+ $('dniCaption').textContent=staffMode&&dniAccess?'DNI de Staff':'DNI';
  $('pin').value='';$('pin').type='password';$('dni').value='';$('name').value='';$('arrival').value=staffMode?hhmm(now()):'';
  document.querySelector('[data-toggle=pin]').innerHTML=icon('Eye');
  proof=null;session=null;resetGPS();clearSign();message('formError');
@@ -100,7 +111,7 @@ $('details').onsubmit=async e=>{
   const dni=$('dni').value;
   if(staffMode){
    const arrival=$('arrival').value;
-   const pin=$('pin').value.replace(/[\s\u200B]/g,'');
+   const pin=dniAccess?dni:$('pin').value.replace(/[\s\u200B]/g,'');
    if(!/^\d{8}$/.test(pin))throw Error('Escribe los 8 dígitos de tu PIN personal de Staff.');
    const s=await api('staff',{pin});
    if(arrival>s.time)throw Error('La hora de entrada no puede ser posterior a la hora actual.');
@@ -157,7 +168,7 @@ $('sign').onsubmit=async e=>{
   }
   const data=await api('register',payload);
   $('doneName').textContent=data.name;$('receipt').replaceChildren();
-  for(const [label,val] of [['Fecha',fmtDate(data.date)],['Entrada',fmtTime(data.arrival)],['Salida prevista',fmtTime(data.departure)],['Estado',data.status]]){
+  for(const [label,val] of [['Fecha',fmtDate(data.date)],['Entrada',fmtTime(data.arrival)],['Salida prevista',fmtTime(data.departure)],['Estado',data.status+(data.trial?' · Prueba':'')]]){
    const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=val;row.append(dt,dd);$('receipt').append(row)
   }
   $('progress').hidden=$('sign').hidden=true;$('done').hidden=false;session=null;proof=null;$('details').reset();clearSign();$('who').textContent=$('when').textContent='';window.scrollTo(0,0);

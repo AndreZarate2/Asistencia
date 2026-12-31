@@ -3,11 +3,11 @@ const handler=require('../api/attendance');
 const {PDFDocument}=require('pdf-lib');
 test('API: GPS, authentication, registration, duplicate detection, private list',async()=>{
  const realFetch=global.fetch;const realDate=global.Date;
- const fake=new realDate('2026-12-31T12:12:00Z').valueOf();
+ let fake=new realDate('2026-12-31T12:12:00Z').valueOf();
  global.Date=class extends realDate{constructor(...args){super(...(args.length?args:[fake]))}static now(){return fake}};
  Object.assign(process.env,{SITE_LAT:'0',SITE_LON:'0',PROJECT_NAME:'TEST PROJECT',STAFF_1_NAME:'PERSON ONE',STAFF_2_NAME:'PERSON TWO',STAFF_1_PIN:'12345678',STAFF_2_PIN:'23456789',UPSTASH_REDIS_REST_URL:'https://example.invalid',UPSTASH_REDIS_REST_TOKEN:'test',SESSION_SECRET:'test-'.repeat(8),ADMIN_PASSWORD:'test-password-123',PDF_TEMPLATE_BASE64:'not-needed-in-test'});
- delete process.env.BLOB_READ_WRITE_TOKEN;const storage=new Map(), indexes=new Map();
- global.fetch=async(url,options)=>{const args=JSON.parse(options.body);let v;if(args[0]==='EVAL'&&args[2]===1)v=1;else if(args[0]==='EVAL'&&args[2]===2){const [, , ,day,staffKey,field,encrypted,staff]=args;const records=storage.get(day)||new Map(),idx=indexes.get(staffKey)||new Map();if(records.has(field)||(staff&&idx.has(staff)))v=0;else{records.set(field,encrypted);storage.set(day,records);if(staff)idx.set(staff,field);indexes.set(staffKey,idx);v=1}}else if(args[0]==='HVALS')v=[...(storage.get(args[1])||new Map()).values()];else throw Error('Unexpected Redis command');return {ok:true,json:async()=>({result:v})}};
+ delete process.env.BLOB_READ_WRITE_TOKEN;let config=null;const storage=new Map(), indexes=new Map();
+ global.fetch=async(url,options)=>{const args=JSON.parse(options.body);let v;if(args[0]==='GET')v=config;else if(args[0]==='EVAL'&&args[3]==='asistencia:settings:v1'){config=args[5];v=1}else if(args[0]==='EVAL'&&args[2]===1)v=1;else if(args[0]==='EVAL'&&args[2]===2){const [, , ,day,staffKey,field,encrypted,staff]=args;const records=storage.get(day)||new Map(),idx=indexes.get(staffKey)||new Map();if(records.has(field)||(staff&&idx.has(staff)))v=0;else{records.set(field,encrypted);storage.set(day,records);if(staff)idx.set(staff,field);indexes.set(staffKey,idx);v=1}}else if(args[0]==='HVALS')v=[...(storage.get(args[1])||new Map()).values()];else throw Error('Unexpected Redis command');return {ok:true,json:async()=>({result:v})}};
  async function request(action,method='GET',body,cookie){const headers={host:'test.local','content-type':'application/json',origin:'https://test.local','x-forwarded-for':'203.0.113.10'};if(cookie)headers.cookie=cookie;const req={method,body,headers,query:{action,date:'2026-12-31'}};const res={code:200,headers:{},setHeader(k,v){this.headers[k]=v},status(v){this.code=v;return this},json(v){this.body=v;return this},send(v){this.body=v;return this}};await handler(req,res);return res}
  try{
  assert.equal((await request('status')).body.ready,true);
@@ -38,8 +38,37 @@ test('API: GPS, authentication, registration, duplicate detection, private list'
  assert.equal((await request('register','POST',{...staffData,dni:'33445566',proof:second.body.proof,geo:gps})).code,201);
  assert.equal((await request('login','POST',{password:'incorrect'})).code,401);
  const logged=await request('login','POST',{password:'test-password-123'});assert.equal(logged.code,200);
- const cookie=logged.headers['Set-Cookie'].split(';')[0];const list=await request('records','GET',undefined,cookie);assert.equal(list.code,200);assert.equal(list.body.records.length,3);assert.equal(list.body.records[0].role,'staff');
+ let cookie=logged.headers['Set-Cookie'].split(';')[0];const list=await request('records','GET',undefined,cookie);assert.equal(list.code,200);assert.equal(list.body.records.length,3);assert.equal(list.body.records[0].role,'staff');
  for(const row of list.body.records.filter(r=>r.role==='staff')){assert.ok(!('distance' in row));assert.ok(!('accuracy' in row));assert.equal(row.status,'Staff')}
  const string=JSON.stringify([...storage.values()].flatMap(x=>[...x.values()]));assert.ok(!string.includes('PERSONA DE PRUEBA'));assert.ok(!string.includes('12345678'));assert.ok(!string.includes('data:image'));
+ assert.equal((await request('settings')).code,401);
+ const settings={trial:true,revision:0,ids:['01234567','91234567']};
+ assert.equal((await request('settings','POST',settings)).code,401);
+ assert.equal((await request('settings','POST',{...settings,ids:['01234567','01234567']},cookie)).code,400);
+ fake=new realDate('2027-01-01T02:42:00Z').valueOf();
+ cookie=(await request('login','POST',{password:'test-password-123'})).headers['Set-Cookie'].split(';')[0];
+ assert.equal((await request('check','POST',{geo:gps})).code,400);
+ const changed=await request('settings','POST',settings,cookie);
+ assert.equal(changed.code,200);assert.equal(changed.body.dniAccess,true);
+ assert.ok(!config.includes(settings.ids[0]));
+ assert.equal((await request('settings','POST',settings,cookie)).code,409);
+ const state=(await request('status')).body;
+ assert.equal(state.trial,true);assert.equal(state.dniAccess,true);assert.ok(!state.names);
+ assert.equal((await request('staff','POST',{pin:'12345678'})).code,403);
+ assert.equal((await request('staff','POST',{pin:settings.ids[1]})).body.name,'PERSON TWO');
+ const proof=(await request('staff','POST',{pin:settings.ids[0]})).body.proof;
+ assert.equal((await request('register','POST',{...staffData,proof,dni:settings.ids[1]})).code,403);
+ const pm=await request('check','POST',{geo:gps});
+ assert.equal(pm.code,200);
+ const night=await request('register','POST',{...input,dni:'56780123',proof:pm.body.proof});
+ assert.equal(night.code,201);assert.equal(night.body.trial,true);assert.equal(night.body.departure,'17:00');
+ fake=new realDate('2027-01-04T02:42:00Z').valueOf();
+ cookie=(await request('login','POST',{password:'test-password-123'})).headers['Set-Cookie'].split(';')[0];
+ const sunday=(await request('staff','POST',{pin:settings.ids[0]})).body.proof;
+ const sent=await request('register','POST',{...staffData,proof:sunday,dni:settings.ids[0],arrival:'19:11'});
+ assert.equal(sent.code,201);assert.equal(sent.body.trial,true);assert.equal(sent.body.departure,'--');
+ assert.equal((await request('settings','POST',{trial:false,revision:1},cookie)).code,200);
+ assert.equal((await request('status')).body.dniAccess,true);
+ assert.equal((await request('check','POST',{geo:gps})).code,400);
  }finally{global.fetch=realFetch;global.Date=realDate}
 });
