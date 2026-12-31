@@ -8,7 +8,7 @@
   "scripts": {
     "test": "node --test",
     "dev": "node lib/assets.js && node dev.js",
-    "build": "node lib/assets.js"
+    "build": "node lib/assets.js && node lib/supabase.js"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^6.0.2",

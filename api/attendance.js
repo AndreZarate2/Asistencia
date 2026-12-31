@@ -3,9 +3,10 @@ const {local,location,normalize,schedule,staff,center,fail}=require('../lib/rule
 const redisUrl=()=>process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL;
 const TOKEN=()=>process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN;
 const SECRET=()=>process.env.SESSION_SECRET;
-const blob=require('../lib/blob-store').storage();
-const useBlob=()=>Boolean(process.env.BLOB_READ_WRITE_TOKEN);
-const configured=()=>Boolean((useBlob()||(redisUrl()&&TOKEN()))&&SECRET()?.length>=32&&process.env.ADMIN_PASSWORD?.length>=12&&process.env.STAFF_1_PIN?.length>=6&&process.env.STAFF_2_PIN?.length>=6&&process.env.STAFF_1_NAME&&process.env.STAFF_2_NAME&&process.env.SITE_LAT&&process.env.SITE_LON&&Number.isFinite(center().lat)&&Math.abs(center().lat)<=90&&Number.isFinite(center().lon)&&Math.abs(center().lon)<=180&&process.env.PROJECT_NAME&&process.env.PDF_TEMPLATE_BASE64);
+const supabase=require('../lib/supabase');
+const store=supabase.enabled()?supabase.database():require('../lib/blob-store').storage();
+const useStore=()=>supabase.enabled()||Boolean(process.env.BLOB_READ_WRITE_TOKEN);
+const configured=()=>Boolean((useStore()||(redisUrl()&&TOKEN()))&&SECRET()?.length>=32&&process.env.ADMIN_PASSWORD?.length>=12&&process.env.STAFF_1_PIN?.length>=6&&process.env.STAFF_2_PIN?.length>=6&&process.env.STAFF_1_NAME&&process.env.STAFF_2_NAME&&process.env.SITE_LAT&&process.env.SITE_LON&&Number.isFinite(center().lat)&&Math.abs(center().lat)<=90&&Number.isFinite(center().lon)&&Math.abs(center().lon)<=180&&process.env.PROJECT_NAME&&process.env.PDF_TEMPLATE_BASE64);
 function hash(s){return crypto.createHmac('sha256',SECRET()).update(s).digest('hex')}
 function equal(a,b){if(typeof a!=='string'||typeof b!=='string')return false;return crypto.timingSafeEqual(crypto.createHash('sha256').update(a).digest(),crypto.createHash('sha256').update(b).digest())}
 function signed(data){const raw=Buffer.from(JSON.stringify(data)).toString('base64url');return raw+'.'+hash(raw)}
@@ -26,7 +27,7 @@ function decodeSettings(raw){
  });
  return cfg;
 }
-async function settings(){return decodeSettings(useBlob()?await blob.settings():await redis('GET',settingsKey))}
+async function settings(){return decodeSettings(useStore()?await store.settings():await redis('GET',settingsKey))}
 function publicSettings(cfg){return {trial:cfg.trial,dniAccess:cfg.ids.some(Boolean),partial:cfg.ids.filter(Boolean).length===1}}
 function privateSettings(cfg){return {...publicSettings(cfg),names:Object.values(staff()),linked:cfg.ids.map(Boolean),revision:cfg.revision}}
 function staffCode(dni){return hash('staff-access:'+dni)}
@@ -43,7 +44,7 @@ async function configure(b){
   if(next.ids[0]&&equal(next.ids[0],next.ids[1]))fail('Los dos integrantes deben tener DNI diferentes.');
   return encrypt(next);
  }
- if(useBlob())await blob.configure(edit);
+ if(useStore())await store.configure(edit);
  else{
   const old=await redis('GET',settingsKey),value=edit(old);
   const changed=await redis('EVAL',"if (redis.call('GET',KEYS[1]) or '')~=ARGV[1] then return 0 end; redis.call('SET',KEYS[1],ARGV[2]); return 1",1,settingsKey,old||'',value);
@@ -55,8 +56,8 @@ const requests=new Map();
 async function rate(req,scope,limit,seconds){
  const ip=String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown').split(',')[0].trim();
  const k='asistencia:r:'+scope+':'+hash(ip);
- if(useBlob()){
-  if(scope==='login'||scope==='staff-pin')return blob.limit(hash(k),limit,seconds);
+ if(useStore()){
+  if(scope==='login'||scope==='staff-pin')return store.limit(hash(k),limit,seconds);
   const now=Date.now();
   if(requests.size>5000)requests.clear();
   let item=requests.get(k);
@@ -68,7 +69,8 @@ async function rate(req,scope,limit,seconds){
  if(hits>limit)fail('Demasiados intentos. Espera unos minutos y vuelve a intentar.',429)
 }
 function body(req){let b=req.body;if(typeof b==='string') {try{b=JSON.parse(b)}catch{fail('Solicitud inválida')}};if(!b||typeof b!=='object')fail('Solicitud inválida');return b}
-function admin(req){const raw=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ar_session='))?.slice(11);if(!verify(raw,'admin'))fail('Inicia sesión como administrador.',401)}
+function adminVersion(){return hash('admin-version:'+process.env.ADMIN_PASSWORD)}
+function admin(req){const raw=(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ar_session='))?.slice(11);if(!equal(verify(raw,'admin')?.version,adminVersion()))fail('Inicia sesión como administrador.',401)}
 function cookie(value,maxAge){return 'ar_session='+value+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age='+maxAge}
 function datestring(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value)||isNaN(Date.parse(value))||new Date(value+'T00:00:00Z').toISOString().slice(0,10)!==value)fail('Fecha inválida.');return value}
 function jpg(sig){
@@ -80,7 +82,7 @@ function jpg(sig){
  }fail('No se pudo validar la firma.')
 }
 async function storedRows(date){
- return (useBlob()?await blob.entries(date):await redis('HVALS','asistencia:day:'+date))||[];
+ return (useStore()?await store.entries(date):await redis('HVALS','asistencia:day:'+date))||[];
 }
 function dayVersion(date,items){
  return hash('clear-day:'+date+':'+JSON.stringify([...items].sort()));
@@ -92,7 +94,7 @@ async function clearDay(b){
  function check(items){
   if(items.length!==b.count||!equal(dayVersion(date,items),b.version))conflict();
  }
- if(useBlob())await blob.clearDay(date,check);
+ if(useStore())await store.clearDay(date,check);
  else{
   const items=await storedRows(date);
   check(items);
@@ -112,8 +114,9 @@ module.exports=async function handler(req,res){
  const send=(status,v)=>res.status(status).json(v);
  const action=String(req.query?.action||'status');
  try{
+  if(configured()&&supabase.enabled())await store.initialize();
   if(action==='status'&&req.method==='GET'){
-   if(configured()&&useBlob())await blob.health();
+   if(configured()&&useStore())await store.health();
    return send(200,{ready:configured(),...(configured()?publicSettings(await settings()):{}),project:process.env.PROJECT_NAME||'Control de obra',...local()});
   }
   if(!configured())fail('La aplicación todavía necesita una base de datos privada y credenciales de administración. No se guardó ningún registro.',503);
@@ -169,7 +172,7 @@ module.exports=async function handler(req,res){
     if(now.weekday==='Sun'||now.time>shifts.departure)shifts.trial=true;
     const signature=jpg(b.signature);
     const record={name,dni:b.dni,role,staffId,arrival,...shifts,signature,...geo,date:now.date,registeredAt:new Date().toISOString()};
-    if(useBlob())await blob.insert(now.date,record,encrypt,decrypt);
+    if(useStore())await store.insert(now.date,record,encrypt,decrypt);
     else {
     const fld=hash('dni:'+b.dni),day='asistencia:day:'+now.date,staffKey='asistencia:staff:'+now.date;
     const stored=await redis('EVAL',"if redis.call('HEXISTS',KEYS[1],ARGV[1])==1 then return 0 end; if ARGV[3]~='' and redis.call('HEXISTS',KEYS[2],ARGV[3])==1 then return 0 end; redis.call('HSET',KEYS[1],ARGV[1],ARGV[2]); if ARGV[3]~='' then redis.call('HSET',KEYS[2],ARGV[3],ARGV[1]) end; return 1",2,day,staffKey,fld,encrypt(record),staffId||'');
@@ -179,7 +182,7 @@ module.exports=async function handler(req,res){
    }
    if(action==='login'){
     await rate(req,'login',10,600);if(!equal(body(req).password,process.env.ADMIN_PASSWORD))fail('Contraseña incorrecta.',401);
-    res.setHeader('Set-Cookie',cookie(signed({kind:'admin',exp:Date.now()+8*3600000,nonce:crypto.randomBytes(16).toString('hex')}),28800));return send(200,{ok:true})
+    res.setHeader('Set-Cookie',cookie(signed({kind:'admin',version:adminVersion(),exp:Date.now()+8*3600000,nonce:crypto.randomBytes(16).toString('hex')}),28800));return send(200,{ok:true})
    }
    if(action==='logout'){res.setHeader('Set-Cookie',cookie('',0));return send(200,{ok:true})}
   }
