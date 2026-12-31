@@ -29,7 +29,10 @@ $('openSettings').onclick=async()=>{
   if(!active)return;
   savedRevision=cfg.revision;
   $('trial').checked=cfg.trial;
-  $('name1').textContent=cfg.names[0];$('name2').textContent=cfg.names[1];
+    cfg.names.forEach((name,i)=>{
+    $('name'+(i+1)).textContent=name;
+    $('id'+(i+1)).placeholder=cfg.linked?.[i]?'DNI vinculado · Cambiar':'Vincular DNI de 8 dígitos';
+  });
   $('accessLabel').textContent=cfg.dniAccess?'DNI como PIN activo':'Usar DNI como PIN';
   config.showModal();
  }catch(e){if(e.status===401){leave();signin()}else message('dashError',e.message)}finally{restore()}
@@ -39,7 +42,7 @@ $('settingsForm').onsubmit=async e=>{
  const ids=[$('id1').value.trim(),$('id2').value.trim()];
  const body={revision:savedRevision,trial:$('trial').checked};
  if(ids.some(Boolean)){
-  if(ids[0]===ids[1]||ids.some(v=>!/^\d{8}$/.test(v)))return message('settingsError','Escribe dos DNI distintos de 8 dígitos.');
+  if(ids[0]===ids[1]||ids.some(v=>v!==''&&!/^\d{8}$/.test(v)))return message('settingsError','Verifica que cada DNI tenga 8 dígitos y sea distinto.');
   body.ids=ids;
  }
  const restore=wait($('saveSettings'),'Guardando…');

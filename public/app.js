@@ -18,14 +18,21 @@ async function api(action,body,params={}){
 const fmtDate=iso=>iso.split('-').reverse().join('/');
 const fmtTime=value=>{const [h,m]=value.split(':');return (Number(h)%12||12)+':'+m+(+h>=12?' p. m.':' a. m.')};
 const tz='America/Lima';
-let dniAccess=false;
+let dniAccess=false,partial=false,legacy=false;
+function showAccess(){
+ const useDni=dniAccess&&!legacy;
+ $('staff').hidden=$('pin').disabled=!staffMode||useDni;
+ $('dniCaption').textContent=staffMode&&useDni?'DNI de Staff':'DNI';
+ $('staffHint').textContent=useDni?'Tu DNI es tu PIN. Confirma tu nombre antes de firmar.':'Ingresa tu PIN personal y tu DNI para continuar.';
+ $('usePin').hidden=!staffMode||!partial;
+ $('usePin').textContent=legacy?'Usar mi DNI vinculado':'Mi DNI aún no está vinculado · Usar PIN';
+}
+$('usePin').onclick=()=>{if(busy)return;legacy=!legacy;$('pin').value='';message('formError');showAccess();$(legacy?'pin':'dni').focus()};
 function setMode(cfg){
- dniAccess=cfg.dniAccess;
+ dniAccess=!!cfg.dniAccess;partial=!!cfg.partial;legacy=false;
  $('trialFlag').hidden=!cfg.trial;
- $('modeLabel').textContent=(cfg.trial?'Pruebas 24 h':'Horario normal')+' · '+(dniAccess?'DNI como PIN activo':'PIN de Staff actual');
- $('staff').hidden=$('pin').disabled=!staffMode||dniAccess;
- $('dniCaption').textContent=staffMode&&dniAccess?'DNI de Staff':'DNI';
- $('staffHint').textContent=dniAccess?'Tu DNI es tu PIN. Confirma tu nombre antes de firmar.':'Usa tu PIN personal hasta que el administrador vincule los DNI.';
+ $('modeLabel').textContent=(cfg.trial?'Pruebas 24 h':'Horario normal')+' · '+(partial?'1 DNI vinculado':dniAccess?'2 DNI vinculados':'PIN de Staff actual');
+ showAccess();
 }
 let offset=0,ready=false,day='',staffMode=false,proof=null,busy=false,session=null;
 const now=()=>new Date(Date.now()+offset);
@@ -67,8 +74,7 @@ function roleChanged(){
  staffMode=$('details').elements.role.value==='staff';
  $('worker').hidden=$('name').disabled=$('geoBox').hidden=$('limit').hidden=staffMode;
  $('manual').hidden=$('arrival').disabled=$('staffNote').hidden=!staffMode;
- $('staff').hidden=$('pin').disabled=!staffMode||dniAccess;
- $('dniCaption').textContent=staffMode&&dniAccess?'DNI de Staff':'DNI';
+ legacy=false;showAccess();
  $('pin').value='';$('pin').type='password';$('dni').value='';$('name').value='';$('arrival').value=staffMode?hhmm(now()):'';
  document.querySelector('[data-toggle=pin]').innerHTML=icon('Eye');
  proof=null;session=null;resetGPS();clearSign();message('formError');
@@ -111,9 +117,10 @@ $('details').onsubmit=async e=>{
   const dni=$('dni').value;
   if(staffMode){
    const arrival=$('arrival').value;
-   const pin=dniAccess?dni:$('pin').value.replace(/[\s\u200B]/g,'');
+   const useDni=dniAccess&&!legacy;
+   const pin=useDni?dni:$('pin').value.replace(/[\s\u200B]/g,'');
    if(!/^\d{8}$/.test(pin))throw Error('Escribe los 8 dígitos de tu PIN personal de Staff.');
-   const s=await api('staff',{pin});
+   const s=await api('staff',{pin,dni,useDni});
    if(arrival>s.time)throw Error('La hora de entrada no puede ser posterior a la hora actual.');
    session={role:'staff',name:s.name,dni,arrival,proof:s.proof,date:s.date};
    $('pin').value='';

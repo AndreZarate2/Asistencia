@@ -4,7 +4,7 @@ Aplicación web móvil con API Node.js para Vercel. El repositorio contiene úni
 
 ## Pruebas y acceso del Staff
 
-El administrador puede abrir «Configurar Staff y horario», ingresar ambos DNI de 8 dígitos y guardar. Desde entonces cada persona usa su DNI una sola vez por marcación y los PIN anteriores quedan desactivados. Usar el DNI como único factor permite la suplantación si se conoce el documento. Es recomendable usar PIN independientes en producción.
+El administrador puede abrir «Configurar Staff y horario», ingresar uno o ambos DNI y guardar. Cada DNI vinculado desactiva solo el PIN de ese integrante. Los campos vacíos conservan el acceso previo. Se puede inicializar cada vínculo mediante STAFF_1_DNI o STAFF_2_DNI en el entorno privado. Usar el DNI como único factor permite la suplantación si se conoce el documento. Es recomendable usar PIN independientes en producción.
 
 La opción de pruebas acepta entradas fuera de jornada, incluidos domingos, y las señala en el panel y el PDF. Se mantienen las verificaciones de GPS de operarios, firma, fecha, hora futura y duplicados. Los registros de prueba se guardan en la hoja del día. OPEN_TRIAL_DEFAULT solo se aplica antes del primer guardado en el panel.
 

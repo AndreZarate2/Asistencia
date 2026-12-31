@@ -18,21 +18,29 @@ async function redis(...args){
  if(!r.ok)throw Error('Storage unavailable');const j=await r.json();if(j.error)throw Error('Storage error');return j.result
 }
 const settingsKey='asistencia:settings:v1';
-function decodeSettings(raw){return raw?decrypt(raw):{trial:process.env.OPEN_TRIAL_DEFAULT==='true',revision:0}}
+function decodeSettings(raw){
+ const cfg=raw?decrypt(raw):{trial:process.env.OPEN_TRIAL_DEFAULT==='true',revision:0};
+ cfg.ids=[1,2].map((n,i)=>{
+  const initial=process.env['STAFF_'+n+'_DNI'];
+  return cfg.ids?.[i]||(/^\d{8}$/.test(initial)?staffCode(initial):null);
+ });
+ return cfg;
+}
 async function settings(){return decodeSettings(useBlob()?await blob.settings():await redis('GET',settingsKey))}
-function publicSettings(cfg){return {trial:cfg.trial,dniAccess:!!cfg.ids}}
-function privateSettings(cfg){return {...publicSettings(cfg),names:Object.values(staff()),revision:cfg.revision}}
+function publicSettings(cfg){return {trial:cfg.trial,dniAccess:cfg.ids.some(Boolean),partial:cfg.ids.filter(Boolean).length===1}}
+function privateSettings(cfg){return {...publicSettings(cfg),names:Object.values(staff()),linked:cfg.ids.map(Boolean),revision:cfg.revision}}
 function staffCode(dni){return hash('staff-access:'+dni)}
 async function configure(b){
  if(typeof b.trial!=='boolean'||!Number.isSafeInteger(b.revision))fail('Revisa la configuración.');
  const ids=b.ids;
- if(ids!==undefined&&(!Array.isArray(ids)||ids.length!==2||ids.some(x=>typeof x!=='string'||!/^\d{8}$/.test(x))||ids[0]===ids[1]))fail('Ingresa dos DNI diferentes de 8 dígitos.');
+ if(ids!==undefined&&(!Array.isArray(ids)||ids.length!==2||ids.some(x=>typeof x!=='string'||(x!==''&&!/^\d{8}$/.test(x)))))fail('Cada DNI debe tener 8 dígitos.');
  let next;
  function edit(raw){
   const cfg=decodeSettings(raw);
   if(cfg.revision!==b.revision)fail('La configuración cambió. Vuelve a abrirla.',409);
   next={...cfg,revision:cfg.revision+1,trial:b.trial};
-  if(ids)next.ids=ids.map(staffCode);
+  if(ids)next.ids=ids.map((dni,i)=>dni?staffCode(dni):cfg.ids[i]);
+  if(next.ids[0]&&equal(next.ids[0],next.ids[1]))fail('Los dos integrantes deben tener DNI diferentes.');
   return encrypt(next);
  }
  if(useBlob())await blob.configure(edit);
@@ -98,9 +106,12 @@ module.exports=async function handler(req,res){
     await rate(req,'staff-pin',15,600);
     const cfg=await settings();
     if(typeof b.pin!=='string'||!/^\d{8}$/.test(b.pin))fail('Ingresa 8 dígitos.',403);
-    const value=cfg.ids?staffCode(b.pin):b.pin;
-    const first=equal(value,cfg.ids?.[0]??process.env.STAFF_1_PIN),second=equal(value,cfg.ids?.[1]??process.env.STAFF_2_PIN);
-    if(!first&&!second)fail(cfg.ids?'El DNI no corresponde al Staff. Verifica los datos o consulta al administrador.':'El PIN de Staff es incorrecto.',403);
+    const value=staffCode(b.pin);
+    const match=(i,legacy)=>cfg.ids[i]?equal(value,cfg.ids[i]):equal(b.pin,legacy);
+    const first=match(0,process.env.STAFF_1_PIN),second=match(1,process.env.STAFF_2_PIN);
+    if(first===second)fail('Revisa tu DNI o PIN de Staff y vuelve a intentarlo.',403);
+    const bound=cfg.ids[first?0:1];
+    if(b.dni!==undefined&&(!/^\d{8}$/.test(b.dni)||typeof b.dni!=='string'||(bound?!equal(bound,staffCode(b.dni)):cfg.ids.includes(staffCode(b.dni))||b.useDni)))fail('Revisa tu DNI o PIN de Staff y vuelve a intentarlo.',403);
     const id=first?'staff1':'staff2',now=local();
     const proof=signed({kind:'staff',id,revision:cfg.revision,date:now.date,exp:Date.now()+10*60*1000});
     return send(200,{proof,name:normalize(staff()[id]),date:now.date,time:now.time});
@@ -116,7 +127,8 @@ module.exports=async function handler(req,res){
      const session=verify(b.proof,'staff');
      if(!session||session.revision!==cfg.revision||session.date!==now.date||!Object.hasOwn(STAFF,session.id))fail('Vuelve a ingresar tu PIN de Staff.',403);
      staffId=session.id;
-     if(cfg.ids&&!equal(staffCode(b.dni),cfg.ids[staffId==='staff1'?0:1]))fail('Confirma tu DNI de Staff.',403);
+     const bound=cfg.ids[staffId==='staff1'?0:1];
+     if(bound?!equal(staffCode(b.dni),bound):cfg.ids.includes(staffCode(b.dni)))fail('Confirma tu DNI de Staff.',403);
      name=normalize(STAFF[staffId]);arrival=b.arrival;
      if(typeof arrival!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(arrival)||arrival>now.time)fail('Ingresa una hora válida que no sea posterior a la hora actual.');
     }else{
