@@ -79,9 +79,33 @@ function jpg(sig){
  if([0xc0,0xc1,0xc2].includes(m)&&len>=8){const h=b.readUInt16BE(i+3),w=b.readUInt16BE(i+5);if(h<1||w<1||h>1000||w>1500)fail('Firma demasiado grande.');return sig}i+=len
  }fail('No se pudo validar la firma.')
 }
-async function rows(date){
- const result=useBlob()?await blob.entries(date):await redis('HVALS','asistencia:day:'+date);
- return (result||[]).map(decrypt).sort((a,b)=>a.arrival.localeCompare(b.arrival)||a.name.localeCompare(b.name,'es'))
+async function storedRows(date){
+ return (useBlob()?await blob.entries(date):await redis('HVALS','asistencia:day:'+date))||[];
+}
+function dayVersion(date,items){
+ return hash('clear-day:'+date+':'+JSON.stringify([...items].sort()));
+}
+async function clearDay(b){
+ const date=datestring(b.date);
+ if(b.confirm!==true||!Number.isSafeInteger(b.count)||b.count<1||typeof b.version!=='string')fail('Confirma la fecha y el total de asistencias.');
+ const conflict=()=>fail('La lista cambió. Revisa las asistencias actualizadas antes de volver a confirmar.',409);
+ function check(items){
+  if(items.length!==b.count||!equal(dayVersion(date,items),b.version))conflict();
+ }
+ if(useBlob())await blob.clearDay(date,check);
+ else{
+  const items=await storedRows(date);
+  check(items);
+  // Check each encrypted value and clear both indexes in a single Redis transaction.
+  const script=`local items=redis.call('HVALS',KEYS[1])
+   if #items~=#ARGV then return 0 end
+   table.sort(items)
+   for i,v in ipairs(items) do if v~=ARGV[i] then return 0 end end
+   redis.call('DEL',KEYS[1],KEYS[2])
+   return 1`;
+  if(await redis('EVAL',script,2,'asistencia:day:'+date,'asistencia:staff:'+date,...items.sort())!==1)conflict();
+ }
+ return {date,deleted:b.count};
 }
 module.exports=async function handler(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','application/json; charset=utf-8');
@@ -97,6 +121,7 @@ module.exports=async function handler(req,res){
   if(req.method==='POST'){
    if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))fail('Se requiere JSON.',415);
    const origin=req.headers.origin,host=req.headers.host;if(origin&&new URL(origin).host!==host&&new URL(origin).host!==req.headers['x-forwarded-host'])fail('Origen no permitido.',403);
+   if(action==='clearDay'){admin(req);return send(200,await clearDay(body(req)))}
    if(action==='settings'){admin(req);return send(200,await configure(body(req)))}
    if(action==='check'){
     await rate(req,'check',60,300);const geo=location(body(req).geo),now=local();schedule('staff',now.time,now.weekday,(await settings()).trial);return send(200,{...now,...geo,proof:signed({kind:'gps',exp:Date.now()+10*60*1000,date:now.date,time:now.time})})
@@ -159,8 +184,9 @@ module.exports=async function handler(req,res){
    if(action==='logout'){res.setHeader('Set-Cookie',cookie('',0));return send(200,{ok:true})}
   }
   if(req.method==='GET'&&['records','pdf','signature'].includes(action)){
-   admin(req);const date=datestring(req.query.date||local().date),data=await rows(date);
-   if(action==='records')return send(200,{date,records:data.map(({signature,...record})=>({...record,ref:hash(record.dni)}))});
+   admin(req);const date=datestring(req.query.date||local().date),items=await storedRows(date);
+   const data=items.map(decrypt).sort((a,b)=>a.arrival.localeCompare(b.arrival)||a.name.localeCompare(b.name,'es'));
+   if(action==='records')return send(200,{date,version:dayVersion(date,items),records:data.map(({signature,...record})=>({...record,ref:hash(record.dni)}))});
    if(action==='signature'){
     const item=data.find(r=>r.registeredAt===req.query.at&&hash(r.dni)===req.query.ref);
     if(!item)fail('No se encontró la firma.',404);

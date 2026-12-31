@@ -2,6 +2,36 @@
 (()=>{
 let rows=[],filter='',active=false,revision=0,working=false;
 const modal=$('login');
+const clearDialog=$('clearDialog');
+let snapshot=null,clearing=false;
+$('clearDay').onclick=()=>{
+ if(!active||working||!snapshot||snapshot.date!==$('date').value||!snapshot.count||clearing)return;
+ const n=snapshot.count;
+ $('clearDetail').textContent='Vas a eliminar '+n+(n===1?' asistencia':' asistencias')+' del '+fmtDate(snapshot.date)+'.';
+ message('clearError');clearDialog.showModal();$('cancelClear').focus();
+};
+$('cancelClear').onclick=()=>clearDialog.close();
+clearDialog.oncancel=e=>{if(clearing)e.preventDefault()};
+$('confirmClear').onclick=async()=>{
+ if(!active||clearing||!clearDialog.open||!snapshot||working||snapshot.date!==$('date').value)return;
+ const current=snapshot;
+ clearing=true;$('cancelClear').disabled=true;message('clearError');
+ const restore=wait($('confirmClear'),'Eliminando…');
+ try{
+  const result=await api('clearDay',{...current,confirm:true});
+  if(!active)return;
+  clearDialog.close();
+  $('viewSignature').close();$('picture').removeAttribute('src');
+  filter='';$('query').value=$('filterRole').value='';
+  await load();
+  if(active&&$('date').value===result.date)message('deletedNotice',result.deleted===1?'Se eliminó 1 asistencia del '+fmtDate(result.date)+'.':'Se eliminaron '+result.deleted+' asistencias del '+fmtDate(result.date)+'.');
+ }catch(e){
+  if(!active)return;
+  if(e.status===401){leave();signin();message('loginError','Tu sesión venció. Vuelve a entrar.')}
+  else if(e.status===409){clearDialog.close();await load();if(active&&snapshot)message('dashError',e.message)}
+  else message('clearError',e.message);
+ }finally{clearing=false;$('cancelClear').disabled=false;restore()}
+};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 modal.onclose=()=>{$('password').value='';$('password').type='password';document.querySelector('[data-toggle=password]').innerHTML=icon('Eye');message('loginError')};
 $('viewSignature').onclose=()=>{$('picture').removeAttribute('src');$('signatureName').textContent=''};
@@ -53,7 +83,7 @@ $('settingsForm').onsubmit=async e=>{
  }catch(e){if(e.status===401){leave();signin()}else message('settingsError',e.message)}finally{restore()}
 };
 function leave(){
- config.close();
+ config.close();clearDialog.close();snapshot=null;$('clearDay').disabled=true;message('deletedNotice');
  active=false;++revision;working=false;rows=[];filter='';$('query').value=$('filterRole').value='';
  $('viewSignature').close();$('records').replaceChildren();$('pdf').removeAttribute('href');$('panel').hidden=$('logout').hidden=true;
  $('main').hidden=$('openAdmin').hidden=false;window.scrollTo(0,0);
@@ -94,13 +124,19 @@ function render(){
 }
 async function load(quiet=false){
  if(!active)return;
+ snapshot=null;$('clearDay').disabled=true;if(!quiet)message('deletedNotice');
  const id=++revision,day=$('date').value||localDay();working=true;
  $('date').max=localDay();$('date').value=day;$('dayText').textContent=fmtDate(day);$('forward').disabled=$('today').disabled=day>=localDay();
  if(!quiet){rows=[];render();$('emptyText').textContent='Cargando registros…';$('sync').textContent='';$('pdf').removeAttribute('href');$('pdf').setAttribute('aria-disabled','true')}
  message('dashError');$('refresh').disabled=true;$('refresh').setAttribute('aria-busy','true');
  try{
   const data=await api('records',undefined,{date:day});if(id!==revision||!active)return;
-  rows=data.records;render();$('pdf').href='/api/attendance?action=pdf&date='+encodeURIComponent(data.date);$('pdf').removeAttribute('aria-disabled');
+  rows=data.records;
+  if(data.date===day&&rows.length&&data.version){
+   snapshot={date:data.date,count:rows.length,version:data.version};
+   $('clearDay').disabled=false;
+  }
+  render();$('pdf').href='/api/attendance?action=pdf&date='+encodeURIComponent(data.date);$('pdf').removeAttribute('aria-disabled');
   $('sync').textContent='Actualizado a las '+fmtTime(hhmm(now()))+' · El PDF incluye todas las asistencias del '+fmtDate(data.date)+'.';
  }catch(e){
   if(id!==revision||!active)return;
@@ -117,6 +153,6 @@ $('today').onclick=()=>{$('date').value=localDay();load()};
 $('date').onchange=()=>dayChange(0);$('date').onclick=()=>{try{$('date').showPicker()}catch{}};$('refresh').onclick=()=>load();
 $('query').oninput=render;$('filterRole').onchange=()=>{filter='';render()};
 document.querySelectorAll('[data-filter]').forEach(btn=>btn.onclick=()=>{filter=btn.dataset.filter;$('filterRole').value='';render()});
-setInterval(()=>{if(active&&!working&&!document.hidden&&$('date').value===localDay())load(true)},60000);
+setInterval(()=>{if(active&&!working&&!clearing&&!clearDialog.open&&!document.hidden&&$('date').value===localDay())load(true)},60000);
 window.addEventListener('pagehide',()=>{if(active)leave()});
 })();

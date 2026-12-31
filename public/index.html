@@ -74,8 +74,20 @@
 <div class="notice" id="dashError" role="alert" hidden></div>
 <table><thead><tr><th>Personal</th><th>DNI</th><th>Entrada</th><th>Salida prevista</th><th>Estado</th><th>GPS</th><th>Firma</th></tr></thead><tbody id="records"></tbody></table>
 <div class="empty" id="empty"><i data-i="CalendarCheck2"></i><span id="emptyText">Cargando registros…</span></div>
-</section><p class="footnote" id="sync"></p>
+</section>
+<div class="dayFooter"><p class="footnote" id="sync"></p>
+<button class="outline danger" type="button" id="clearDay" disabled><i data-i="Trash2"></i>Eliminar asistencias del día</button></div>
+<p id="deletedNotice" role="status" hidden></p>
 </main>
+<dialog id="clearDialog" aria-labelledby="clearTitle" aria-describedby="clearDetail clearWarning">
+<div class="deleteIcon"><i data-i="Trash2"></i></div>
+<h2 id="clearTitle">¿Eliminar las asistencias?</h2>
+<p id="clearDetail"></p>
+<p id="clearWarning">Se eliminarán también las firmas y los registros ocultos por los filtros. Esta acción no se puede deshacer.</p>
+<div class="notice" role="alert" id="clearError" hidden></div>
+<div class="clearActions"><button type="button" class="outline" id="cancelClear" autofocus>Cancelar</button>
+<button type="button" class="cta" id="confirmClear">Eliminar todo el día</button></div>
+</dialog>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle">
 <button class="iconbtn close" data-close="settingsDialog" aria-label="Cerrar"><i data-i="X"></i></button>
 <h2 id="settingsTitle">Staff y horario</h2>

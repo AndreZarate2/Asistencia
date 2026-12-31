@@ -34,3 +34,7 @@ La opción de pruebas acepta entradas fuera de jornada, incluidos domingos, y la
 
 ## Desarrollo local
 Node.js 20+: `npm install`, `npm test`, `npm run dev`; abre http://localhost:3000. Sin variables queda en vista previa, sin aceptar registros. No usar datos reales en pruebas.
+
+### Eliminar las asistencias de una fecha
+
+En Administración, selecciona la fecha y usa **Eliminar asistencias del día** debajo de la tabla. Al confirmar se borran todas las asistencias y firmas de esa fecha, aunque la búsqueda o un filtro oculte algunas filas. El sistema permite volver a registrar el mismo DNI ese día si el horario lo permite. Si alguien marca mientras confirmas, se cancela el borrado y se actualiza el listado. El borrado es irreversible y no afecta los PDF ya descargados.

@@ -7,7 +7,10 @@ test('API: GPS, authentication, registration, duplicate detection, private list'
  global.Date=class extends realDate{constructor(...args){super(...(args.length?args:[fake]))}static now(){return fake}};
  Object.assign(process.env,{SITE_LAT:'0',SITE_LON:'0',PROJECT_NAME:'TEST PROJECT',STAFF_1_NAME:'PERSON ONE',STAFF_2_NAME:'PERSON TWO',STAFF_1_PIN:'12345678',STAFF_2_PIN:'23456789',UPSTASH_REDIS_REST_URL:'https://example.invalid',UPSTASH_REDIS_REST_TOKEN:'test',SESSION_SECRET:'test-'.repeat(8),ADMIN_PASSWORD:'test-password-123',PDF_TEMPLATE_BASE64:'not-needed-in-test'});
  delete process.env.STAFF_1_DNI;delete process.env.STAFF_2_DNI;delete process.env.BLOB_READ_WRITE_TOKEN;let config=null;const storage=new Map(), indexes=new Map();
- global.fetch=async(url,options)=>{const args=JSON.parse(options.body);let v;if(args[0]==='GET')v=config;else if(args[0]==='EVAL'&&args[3]==='asistencia:settings:v1'){config=args[5];v=1}else if(args[0]==='EVAL'&&args[2]===1)v=1;else if(args[0]==='EVAL'&&args[2]===2){const [, , ,day,staffKey,field,encrypted,staff]=args;const records=storage.get(day)||new Map(),idx=indexes.get(staffKey)||new Map();if(records.has(field)||(staff&&idx.has(staff)))v=0;else{records.set(field,encrypted);storage.set(day,records);if(staff)idx.set(staff,field);indexes.set(staffKey,idx);v=1}}else if(args[0]==='HVALS')v=[...(storage.get(args[1])||new Map()).values()];else throw Error('Unexpected Redis command');return {ok:true,json:async()=>({result:v})}};
+ global.fetch=async(url,options)=>{const args=JSON.parse(options.body);let v;if(args[0]==='GET')v=config;else if(args[0]==='EVAL'&&args[3]==='asistencia:settings:v1'){config=args[5];v=1}else if(args[0]==='EVAL'&&args[2]===1)v=1;else if(args[0]==='EVAL'&&args[1].includes("redis.call('DEL'")){
+   const values=[...(storage.get(args[3])||new Map()).values()].sort();
+   if(JSON.stringify(values)===JSON.stringify(args.slice(5))){storage.delete(args[3]);indexes.delete(args[4]);v=1}else v=0;
+  }else if(args[0]==='EVAL'&&args[2]===2){const [, , ,day,staffKey,field,encrypted,staff]=args;const records=storage.get(day)||new Map(),idx=indexes.get(staffKey)||new Map();if(records.has(field)||(staff&&idx.has(staff)))v=0;else{records.set(field,encrypted);storage.set(day,records);if(staff)idx.set(staff,field);indexes.set(staffKey,idx);v=1}}else if(args[0]==='HVALS')v=[...(storage.get(args[1])||new Map()).values()];else throw Error('Unexpected Redis command');return {ok:true,json:async()=>({result:v})}};
  async function request(action,method='GET',body,cookie){const headers={host:'test.local','content-type':'application/json',origin:'https://test.local','x-forwarded-for':'203.0.113.10'};if(cookie)headers.cookie=cookie;const req={method,body,headers,query:{action,date:'2026-12-31'}};const res={code:200,headers:{},setHeader(k,v){this.headers[k]=v},status(v){this.code=v;return this},json(v){this.body=v;return this},send(v){this.body=v;return this}};await handler(req,res);return res}
  try{
  assert.equal((await request('status')).body.ready,true);
@@ -81,5 +84,22 @@ test('API: GPS, authentication, registration, duplicate detection, private list'
  assert.equal((await request('settings','POST',{trial:false,revision:1},cookie)).code,200);
  assert.equal((await request('status')).body.dniAccess,true);
  assert.equal((await request('check','POST',{geo:gps})).code,400);
+ const clear={date:'2026-12-31',count:3,version:list.body.version,confirm:true};
+ assert.equal((await request('clearDay','POST',clear)).code,401);
+ assert.equal((await request('clearDay','POST',{...clear,confirm:false},cookie)).code,400);
+ assert.equal((await request('clearDay','POST',{...clear,date:'2026-02-30'},cookie)).code,400);
+ assert.equal((await request('clearDay','POST',clear,cookie)).code,409);
+ const current=(await request('records','GET',undefined,cookie)).body;
+ assert.equal(current.records.length,4);
+ clear.count=4;clear.version=current.version;
+ assert.equal((await request('clearDay','POST',{...clear,count:1,date:'2027-01-03'},cookie)).code,409);
+ assert.equal((await request('clearDay','POST',{...clear,count:2},cookie)).code,409);
+ const result=await request('clearDay','POST',clear,cookie);
+ assert.equal(result.code,200);assert.equal(result.body.deleted,4);
+ assert.equal((await request('records','GET',undefined,cookie)).body.records.length,0);
+ assert.equal((await request('clearDay','POST',clear,cookie)).code,409);
+ assert.equal(storage.get('asistencia:day:2027-01-03').size,1);
+ assert.ok(indexes.has('asistencia:staff:2027-01-03'));
+ assert.ok(!indexes.has('asistencia:staff:2026-12-31'));
  }finally{global.fetch=realFetch;global.Date=realDate}
 });

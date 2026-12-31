@@ -186,3 +186,17 @@ main{padding-top:14px}.poster{height:128px}.watch{padding:18px 0 0 18px}
 .trialControl input{width:20px;height:20px;accent-color:#242721}
 #settingsDialog{max-height:90dvh;overflow-y:auto}
 #accessLabel{margin-top:6px}
+.dayFooter,.clearActions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}
+.dayFooter .footnote{margin:0}
+.danger,.danger:hover{color:#a1271c;border-color:#ead0cb}
+.danger:hover{background:#fff2ee}
+#clearDialog p{margin:14px 0;font-size:15px;line-height:1.5}
+#clearDetail{font-weight:700}
+#clearDialog #clearWarning{font-size:14px;color:#5b5854}
+.deleteIcon{width:46px;height:46px;border-radius:50%;color:#ab281d;background:#fff0ed;display:grid;place-items:center;margin-bottom:16px}
+.clearActions{margin-top:22px}
+.clearActions button{flex:auto;min-height:44px;font-size:14px}
+.clearActions .cta{background:#b42820;color:white}
+.clearActions .cta:hover{background:#951d16}
+#deletedNotice{background:#e5f4e9;color:#1d5838;padding:12px 16px;border-radius:10px;font-size:14px;margin-top:12px}
+@media(max-width:540px){.dayFooter .danger{width:100%}.clearActions button{width:100%}}
