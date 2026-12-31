@@ -10,7 +10,9 @@ $('openAdmin').onclick=signin;
 $('loginForm').onsubmit=async e=>{
  e.preventDefault();message('loginError');const restore=wait($('enter'),'Ingresando…');
  try{
-  await api('login',{password:$('password').value});
+  const password=$('password').value.trim();
+  if(!password || /^\d{8}$/.test(password))throw Error('Usa la contraseña de administrador. El PIN de 8 dígitos es solo para Staff.');
+  await api('login',{password});
   if(!modal.open){await api('logout',{});return}
   modal.close();active=true;
   $('main').hidden=$('openAdmin').hidden=true;$('panel').hidden=$('logout').hidden=false;

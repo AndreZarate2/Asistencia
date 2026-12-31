@@ -100,7 +100,9 @@ $('details').onsubmit=async e=>{
   const dni=$('dni').value;
   if(staffMode){
    const arrival=$('arrival').value;
-   const s=await api('staff',{pin:$('pin').value});
+   const pin=$('pin').value.replace(/[\s\u200B]/g,'');
+   if(!/^\d{8}$/.test(pin))throw Error('Escribe los 8 dígitos de tu PIN personal de Staff.');
+   const s=await api('staff',{pin});
    if(arrival>s.time)throw Error('La hora de entrada no puede ser posterior a la hora actual.');
    session={role:'staff',name:s.name,dni,arrival,proof:s.proof,date:s.date};
    $('pin').value='';

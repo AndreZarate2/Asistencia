@@ -34,7 +34,7 @@
 </div>
 <div id="worker"><label>Apellidos y nombres<span class="field"><i data-i="UserRound"></i><input id="name" required maxlength="100" autocomplete="name" placeholder="Ingresa tu nombre completo" autocapitalize="words"></span></label></div>
 <div id="staff" hidden>
-<label>Código personal de Staff<span class="field"><i data-i="LockKeyhole"></i><input type="password" id="pin" autocomplete="off" required disabled placeholder="Ingresa tu PIN" inputmode="numeric" maxlength="32"><button class="toggle" data-toggle="pin" type="button" aria-label="Mostrar código"><i data-i="Eye"></i></button></span></label>
+<label>Código personal de Staff<span class="field"><i data-i="LockKeyhole"></i><input type="password" id="pin" autocomplete="off" required disabled placeholder="PIN de 8 dígitos" autocapitalize="none" spellcheck="false" inputmode="numeric" maxlength="32"><button class="toggle" data-toggle="pin" type="button" aria-label="Mostrar código"><i data-i="Eye"></i></button></span></label>
 </div>
 <div class="pair">
 <label>DNI<span class="field"><i data-i="IdCard"></i><input required inputmode="numeric" maxlength="8" pattern="[0-9]{8}" id="dni" placeholder="8 dígitos" title="Escribe los 8 dígitos de tu DNI" autocomplete="off"></span></label>
@@ -61,7 +61,7 @@
 </main>
 <dialog id="login" aria-labelledby="loginTitle"><button type="button" class="iconbtn close" data-close="login" aria-label="Cerrar"><i data-i="X"></i></button>
 <div class="seal"><i data-i="LockKeyhole"></i></div><h2 id="loginTitle">Acceso de administrador</h2>
-<form id="loginForm"><label>Contraseña<span class="field"><i data-i="LockKeyhole"></i><input type="password" id="password" autocomplete="current-password" placeholder="Contraseña de administrador" required><button class="toggle" data-toggle="password" type="button" aria-label="Mostrar contraseña"><i data-i="Eye"></i></button></span></label>
+<form id="loginForm"><label>Contraseña<span class="field"><i data-i="LockKeyhole"></i><input type="password" id="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" autocorrect="off" placeholder="Contraseña de administrador" required><button class="toggle" data-toggle="password" type="button" aria-label="Mostrar contraseña"><i data-i="Eye"></i></button></span></label>
 <div class="notice" hidden id="loginError" role="alert"></div><button type="submit" class="cta" id="enter">Ingresar al panel <i data-i="ArrowRight"></i></button></form></dialog>
 <main id="panel" class="wrap" hidden>
 <div class="toolbar"><div><button class="link" id="back"><i data-i="ArrowLeft"></i>Volver al registro</button><h1>Asistencia del personal</h1></div><a class="cta" id="pdf" target="_blank" rel="noopener"><i data-i="Printer"></i>Imprimir PDF</a></div>
