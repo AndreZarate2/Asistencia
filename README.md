@@ -1,0 +1,30 @@
+# Control de asistencia de obra
+
+Aplicación web móvil con API Node.js para Vercel. El repositorio contiene únicamente código genérico. Los datos de obra, coordenadas, nombres, formato PDF en blanco, contraseñas y credenciales se configuran como variables privadas en Vercel. Las asistencias se guardan en una instancia privada de Redis, cifradas por la aplicación. Nunca guardar registros, DNI, firmas, coordenadas, nombres del personal ni credenciales en un repositorio público.
+
+## Reglas
+- Radio de 20 m alrededor de las coordenadas configuradas y precisión GPS reportada máxima de 20 m. Se valida en servidor al ingresar y al enviar.
+- Hora Perú (America/Lima), determinada en servidor al obtener la primera verificación GPS válida; si vence a los 10 minutos, se verifica y toma una nueva hora. Operarios puntuales hasta 07:10 inclusive; a partir de 07:11, tardanza. Se permite registrar tardanzas hasta el cierre.
+- Staff: dos identidades configurables, disponibles después de validar ubicación. Eligen nombre, DNI, hora real de ingreso del mismo día y código individual; se conserva la hora de envío. No se permiten horas futuras.
+- Salida programada: lunes a viernes 17:00; sábado 13:00. Domingo cerrado. No prueba hora real de salida ni permanencia.
+- Firma manuscrita dibujada o foto de firma JPEG/PNG/WEBP, convertida a JPEG. No es firma digital certificada.
+- Un registro diario por DNI y por identidad Staff; duplicados rechazados atómicamente.
+- PDF con formato de 13 filas por página, fecha, nombres, DNI, firma, ingreso, salida programada y paginación. La plantilla privada se configura en base64 (debe corresponder al diseño de registro A4 horizontal suministrado).
+
+## Despliegue en Vercel
+1. Importa este repositorio desde [New Project](https://vercel.com/new). Framework Preset: Other. `vercel.json` declara el directorio público y las funciones. 
+2. Cumple las condiciones del plan: Hobby es personal/no comercial; un uso profesional necesita un plan permitido para tal propósito.
+3. En Vercel Marketplace conecta una base de datos privada Upstash Redis (Production, y si se necesita, Preview separado). Verifica que inyecte `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` (o `KV_REST_API_URL` y `KV_REST_API_TOKEN`).
+4. Settings → Environment Variables: configura las variables de `.env.example` con los valores privados proporcionados por el responsable del proyecto. `ADMIN_PASSWORD` debe tener mínimo 12 caracteres, `SESSION_SECRET` al menos 32 y los códigos Staff mínimo 6, distintos. El nombre del responsable es opcional (si se deja vacío se conserva el original de la plantilla). Nunca subir el archivo privado a GitHub.
+5. Redeploy para aplicar las variables. La URL de producción HTTPS con `/` es el formulario y `/admin.html` el panel. Prueba en obra desde un móvil con ubicación precisa. En el panel administra la fecha, filtros, tardanzas, firma y descarga/impresión del PDF.
+
+## Seguridad y operación
+- El servidor verifica las reglas, no confía en fechas enviadas por operarios, usa prueba de ubicación firmada y segunda lectura al registrar. Guarda únicamente distancia y precisión, no coordenadas exactas del empleado.
+- Sesión de administrador firmada, HttpOnly, Secure, SameSite=Strict con 8 horas de vigencia; límites de intentos para login y Staff. El PDF y listado no son públicos.
+- Cifrado AES-256-GCM de los registros deriva de SESSION_SECRET. **No cambies ni pierdas ese secreto sin migrar y respaldar los datos cifrados**, o perderás acceso a registros anteriores. No reutilices secretos entre entornos.
+- No hay lista de DNI previamente autorizados: un DNI ajeno conocido aún podría ser utilizado por otro operario. Complementar con verificación de identidad en obra si se necesita más certeza. GPS del navegador puede ser falsificado; la precisión puede ser insuficiente en interiores o en una construcción.
+- Antes de usar con trabajadores, comunícales uso, finalidad, acceso y retención de sus datos; define eliminación y respaldo acordes a las obligaciones de tu organización. Ubicación consultada únicamente para registrar, no rastreo continuo.
+- Control de tardanzas es informativo; el sistema no autoriza pagos, sanciones ni decisiones automáticas.
+
+## Desarrollo local
+Node.js 20+: `npm install`, `npm test`, `npm run dev`; abre http://localhost:3000. Sin variables queda en vista previa, sin aceptar registros. No usar datos reales en pruebas.
