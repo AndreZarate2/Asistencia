@@ -9,7 +9,7 @@ El administrador puede abrir «Configurar Staff y horario», ingresar uno o ambo
 La opción de pruebas acepta entradas fuera de jornada, incluidos domingos, y las señala en el panel y el PDF. Se mantienen las verificaciones de GPS de operarios, firma, fecha, hora futura y duplicados. Los registros de prueba se guardan en la hoja del día. OPEN_TRIAL_DEFAULT solo se aplica antes del primer guardado en el panel.
 
 ## Reglas
-- Radio de 20 m alrededor de las coordenadas configuradas y precisión GPS reportada máxima de 20 m. Solo para operarios. La primera validación ocurre al pulsar Verificar o Continuar y se repite al enviar.
+- Radio de 20 m alrededor de las coordenadas configuradas y precisión GPS reportada máxima de 20 m. Solo para operarios. La primera validación ocurre al pulsar Activar ubicación o Continuar y se repite al enviar.
 - Hora Perú (America/Lima), determinada en servidor al obtener la primera verificación GPS válida; si vence a los 10 minutos, se verifica y toma una nueva hora. Operarios puntuales hasta 07:10 inclusive; a partir de 07:11, tardanza. Se permite registrar tardanzas hasta el cierre.
 - Staff: dos identidades configurables sin solicitar ni guardar ubicación. El PIN de cada integrante identifica su nombre antes de firmar. Ingresan DNI y hora real de ingreso del mismo día; se conserva la hora de envío. No se permiten horas futuras.
 - Salida programada: lunes a viernes 17:00; sábado 13:00. Domingo cerrado. No prueba hora real de salida ni permanencia.
@@ -32,6 +32,10 @@ La opción de pruebas acepta entradas fuera de jornada, incluidos domingos, y la
 - No hay lista de DNI previamente autorizados: un DNI ajeno conocido aún podría ser utilizado por otro operario. Complementar con verificación de identidad en obra si se necesita más certeza. GPS del navegador puede ser falsificado; la precisión puede ser insuficiente en interiores o en una construcción.
 - Antes de usar con trabajadores, comunícales uso, finalidad, acceso y retención de sus datos; define eliminación y respaldo acordes a las obligaciones de tu organización. Ubicación consultada únicamente para registrar, no rastreo continuo.
 - Control de tardanzas es informativo; el sistema no autoriza pagos, sanciones ni decisiones automáticas.
+
+## Ubicación móvil
+
+En Operario, pulsa **Activar ubicación**. La solicitud sale directamente de ese toque. Si el navegador ya tiene permiso puede verificar sin preguntar. El enlace de ayuda ofrece instrucciones para Chrome y Safari y permite copiar el enlace para salir de navegadores integrados. En navegadores compatibles, el diálogo incluye también el control nativo de ubicación. Si la primera lectura supera 20 m de imprecisión, se esperan mejores lecturas durante un máximo total de 30 segundos, sin seguimiento posterior. Una lectura válida todavía debe superar las comprobaciones del servidor.
 
 ## Desarrollo local
 Node.js 20+: `npm install`, `npm test`, `npm run dev`; abre http://localhost:3000. Sin variables queda en vista previa, sin aceptar registros. No usar datos reales en pruebas.

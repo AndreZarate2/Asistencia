@@ -69,7 +69,7 @@ function stateGPS(style,title,detail,btn){
  $('geoBox').className='checkrow '+style;$('geoTitle').textContent=title;$('geoText').textContent=detail;
  $('locate').innerHTML=icon(style==='ok'?'Check':'LocateFixed')+btn;
 }
-function resetGPS(){proof=null;stateGPS('','Ubicación de obra','Radio permitido de 20 m','Verificar')}
+function resetGPS(){proof=null;stateGPS('','Ubicación de obra','Radio permitido de 20 m','Activar ubicación')}
 function roleChanged(){
  staffMode=$('details').elements.role.value==='staff';
  $('worker').hidden=$('name').disabled=$('geoBox').hidden=$('limit').hidden=staffMode;
@@ -81,29 +81,132 @@ function roleChanged(){
 }
 document.querySelectorAll('input[name=role]').forEach(r=>r.onchange=roleChanged);
 $('dni').oninput=()=>{$('dni').value=$('dni').value.replace(/\D/g,'').slice(0,8)};
-function getGPS(){
+const geoDialog=$('geoDialog');
+const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const embedded=/FBAN|FBAV|Instagram|; wv\)|WhatsApp|Line\//i.test(navigator.userAgent);
+const helpText='Toca el botón de ubicación y elige Permitir. Si ya diste permiso, el navegador puede obtener tu ubicación sin volver a preguntar.';
+function gpsIssue(kind,detail){
+ const reasons={
+  blocked:'El teléfono o el navegador no permite el acceso. Revisa los permisos de la página y de la aplicación.',
+  browser:'Abre el enlace directamente en Chrome o Safari. Esta ventana no ofrece acceso a la ubicación.',
+  signal:'No se obtuvo una posición. Activa la ubicación precisa y prueba cerca de un espacio abierto.',
+  timeout:'La ubicación tardó demasiado. Comprueba el GPS y los permisos e inténtalo de nuevo.',
+  accuracy:'La ubicación aún no es precisa. Activa la ubicación precisa y prueba al aire libre.'
+ };
+ return Object.assign(Error(detail||reasons[kind]),{gps:kind});
+}
+function geoFailure(e){
+ return gpsIssue(e?.code===1||e?.name==='SecurityError'?'blocked':e?.code===3?'timeout':'signal');
+}
+function showGPSHelp(reason){
+ if(staffMode)return;
+ $('geoReason').textContent=reason||helpText;
+ $('appleGuide').open=appleMobile;$('androidGuide').open=!appleMobile;
+ $('siteLink').hidden=true;message('copyStatus');
+ $('nativeSlot').hidden=true;$('nativeSlot').replaceChildren();
+ if('HTMLGeolocationElement' in window&&window.isSecureContext){
+  const control=document.createElement('geolocation');
+  control.setAttribute('accuracymode','precise');
+  control.addEventListener('location',()=>{
+   if(!geoDialog.open||busy||staffMode||!control.isConnected)return;
+   if(control.position)retryLocation(control.position);
+   else $('geoReason').textContent=geoFailure(control.error).message;
+  });
+  $('nativeSlot').append(control);$('nativeSlot').hidden=false;
+ }
+ if($('nativeSlot').hidden)$('nativeSlot').after($('retryGeo'));
+ else $('copyStatus').after($('retryGeo'));
+ if(!geoDialog.open)geoDialog.showModal();
+ geoDialog.scrollTop=0;
+}
+$('closeGeo').onclick=()=>geoDialog.close();
+geoDialog.onclose=()=>{if(!geoDialog.open)$('nativeSlot').replaceChildren()};
+$('geoHelp').onclick=()=>showGPSHelp(embedded?'Este navegador integrado puede bloquear la ubicación. Abre el enlace en Chrome o Safari.':helpText);
+$('copySite').onclick=async()=>{
+ const url=location.origin+'/';
+ try{await navigator.clipboard.writeText(url);message('copyStatus','Enlace copiado. Pégalo en Chrome o Safari.')}
+ catch{$('siteLink').hidden=false;$('siteLink').value=url;$('siteLink').select();message('copyStatus','Mantén pulsado el enlace para copiarlo.')}
+};
+function getGPS(initial){
  if(staffMode)throw Error('Selecciona el perfil de operario.');
  return new Promise((resolve,reject)=>{
-  if(!navigator.geolocation)return reject(Error('Tu navegador no permite utilizar GPS.'));
-  navigator.geolocation.getCurrentPosition(({coords:c})=>resolve({lat:c.latitude,lon:c.longitude,accuracy:c.accuracy}),
-  e=>reject(Error(e.code===1?'Permite el acceso a la ubicación precisa en el navegador.':e.code===3?'Se agotó el tiempo. Intenta de nuevo en un espacio abierto.':'Activa el GPS del teléfono y vuelve a intentarlo.')),
-  {enableHighAccuracy:true,maximumAge:0,timeout:20000});
+  if(!window.isSecureContext||document.featurePolicy?.allowsFeature?.('geolocation')===false)return reject(gpsIssue('browser'));
+  let gps;
+  try{gps=navigator.geolocation}catch{return reject(gpsIssue('browser'))}
+  if(typeof gps?.getCurrentPosition!=='function')return reject(gpsIssue('browser'));
+  const options={enableHighAccuracy:true,maximumAge:0,timeout:20000};
+  let finished=false,watch=null,best=Infinity,refining=false;
+  function stop(){
+   if(finished)return false;
+   finished=true;clearTimeout(timer);
+   if(watch!==null)gps.clearWatch(watch);
+   return true;
+  }
+  function fail(error){if(stop())reject(error)}
+  function timeout(){
+   fail(Number.isFinite(best)?gpsIssue('accuracy','Precisión de '+Math.ceil(best)+' m. Se necesitan 20 m o menos. Activa la ubicación precisa y prueba al aire libre.'):gpsIssue('timeout'));
+  }
+  const timer=setTimeout(timeout,30000);
+  function receive(position){
+   if(finished)return;
+   const c=position?.coords;
+   if(!c||![c.latitude,c.longitude,c.accuracy].every(Number.isFinite)||c.accuracy<=0)return fail(gpsIssue('signal'));
+   if(c.accuracy<=20){
+    if(stop())resolve({lat:c.latitude,lon:c.longitude,accuracy:c.accuracy});
+    return;
+   }
+   best=Math.min(best,c.accuracy);
+   if(!$('details').hidden)$('geoText').textContent='Mejorando la precisión del GPS… '+Math.ceil(best)+' m';
+   if(refining)return;
+   refining=true;
+   if(!gps.watchPosition||!gps.clearWatch)return timeout();
+   try{
+    watch=gps.watchPosition(receive,e=>{if(e.code===1)fail(geoFailure(e));else if(e.code===3)timeout()},options);
+    if(finished)gps.clearWatch(watch);
+   }catch(e){fail(geoFailure(e))}
+  }
+  // Ask synchronously during the tap. Do not wait for a permission query or a network round trip.
+  try{
+   if(initial)receive(initial);
+   else gps.getCurrentPosition(receive,e=>fail(geoFailure(e)),options);
+  }catch(e){fail(geoFailure(e))}
  });
 }
 function lock(value){
  busy=value;
- for(const el of document.querySelectorAll('[name=role],#next,#locate,#openAdmin,#edit,#send'))el.disabled=value;
+ for(const el of document.querySelectorAll('[name=role],#next,#locate,#geoHelp,#openAdmin,#edit,#send'))el.disabled=value;
  $('next').disabled=value||!ready;
 }
-async function checkGPS(){
- proof=null;stateGPS('','Verificando ubicación…','Permite el acceso al GPS.','Esperar');
+async function checkGPS(initial){
+ proof=null;stateGPS('','Buscando ubicación','Si aparece un aviso, elige Permitir.','Esperar');
  try{
-  const geo=await getGPS(),s=await api('check',{geo});
+  const geo=await getGPS(initial);
+  stateGPS('','Ubicación recibida','Comprobando el radio de 20 m…','Esperar');
+  const s=await api('check',{geo});
   proof={...s,until:Date.now()+590000};
   stateGPS('ok','Ubicación verificada',s.distance+' m de la obra · '+fmtTime(s.time),'Repetir');
- }catch(e){stateGPS('bad','Sin verificar',e.message,'Reintentar');throw e}
+ }catch(e){
+  stateGPS('bad',e.gps?'Ubicación pendiente':'Ubicación recibida',e.message,'Reintentar');
+  if(e.gps)showGPSHelp(e.message);
+  throw e;
+ }
 }
-$('locate').onclick=async()=>{if(busy||staffMode)return;lock(true);message('formError');try{await checkGPS()}catch{}finally{lock(false)}};
+async function retryLocation(initial){
+ if(busy||staffMode)return;
+ if(geoDialog.open)geoDialog.close();
+ lock(true);message('formError');
+ try{
+  if($('sign').hidden)await checkGPS(initial);
+  else{
+   await getGPS(initial);
+   message('signError','Ubicación disponible. Pulsa Registrar asistencia para enviar tu firma.');
+  }
+ }catch(e){
+  if(!$('sign').hidden){message('signError',e.message);if(e.gps)showGPSHelp(e.message)}
+ }finally{lock(false)}
+}
+$('locate').onclick=()=>retryLocation();
+$('retryGeo').onclick=()=>retryLocation();
 function step(second){
  $('details').hidden=second;$('sign').hidden=!second;
  $('step1').classList.toggle('complete',second);$('step1').querySelector('b').innerHTML=second?icon('Check'):'1';
@@ -179,7 +282,7 @@ $('sign').onsubmit=async e=>{
    const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=val;row.append(dt,dd);$('receipt').append(row)
   }
   $('progress').hidden=$('sign').hidden=true;$('done').hidden=false;session=null;proof=null;$('details').reset();clearSign();$('who').textContent=$('when').textContent='';window.scrollTo(0,0);
- }catch(e){message('signError',e.message+(e.status===403?' Pulsa Editar para volver a identificarte.':''))}
+ }catch(e){if(e.gps)showGPSHelp(e.message);message('signError',e.message+(e.status===403?' Pulsa Editar para volver a identificarte.':''))}
  finally{restore();lock(false)}
 };
 $('reset').onclick=()=>{roleChanged();step(false);$('done').hidden=true;$('progress').hidden=false;$('receipt').replaceChildren();$('doneName').textContent='';syncTime()};

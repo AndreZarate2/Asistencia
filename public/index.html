@@ -33,6 +33,10 @@
 <label><input name="role" type="radio" value="operario" checked><span><i data-i="HardHat"></i>Operario<b></b></span></label>
 <label><input name="role" type="radio" value="staff"><span><i data-i="BriefcaseBusiness"></i>Staff<b></b></span></label>
 </div>
+<div id="geoBox" class="checkrow">
+<i data-i="MapPin"></i><div aria-live="polite"><strong id="geoTitle">Ubicación de obra</strong><small id="geoText">Radio permitido de 20 m</small></div>
+<button id="locate" type="button" class="outline"><i data-i="LocateFixed"></i>Activar ubicación</button>
+<button type="button" class="link" id="geoHelp">¿No aparece el permiso?</button></div>
 <div id="worker"><label>Apellidos y nombres<span class="field"><i data-i="UserRound"></i><input id="name" required maxlength="100" autocomplete="name" placeholder="Ingresa tu nombre completo" autocapitalize="words"></span></label></div>
 <div id="staff" hidden>
 <label>Código personal de Staff<span class="field"><i data-i="LockKeyhole"></i><input type="password" id="pin" autocomplete="off" required disabled placeholder="PIN de 8 dígitos" autocapitalize="none" spellcheck="false" inputmode="numeric" maxlength="32"><button class="toggle" data-toggle="pin" type="button" aria-label="Mostrar código"><i data-i="Eye"></i></button></span></label>
@@ -42,8 +46,6 @@
 <label id="manual" hidden>Hora de entrada<span class="field"><input id="arrival" type="time" required disabled></span></label>
 </div>
 <button type="button" class="link" id="usePin" hidden>Mi DNI aún no está vinculado · Usar PIN</button>
-<div id="geoBox" class="checkrow" aria-live="polite"><i data-i="MapPin"></i><div><strong id="geoTitle">Ubicación de obra</strong><small id="geoText">Radio permitido de 20 m</small></div>
-<button id="locate" type="button" class="outline"><i data-i="LocateFixed"></i><span id="geoBtn">Verificar</span></button></div>
 <p class="info" id="staffNote" hidden><i data-i="ShieldCheck"></i><span id="staffHint">Tu PIN identifica tu nombre. Confírmalo antes de firmar.</span></p>
 <div class="notice" id="formError" role="alert" hidden></div>
 <button id="next" class="cta" type="submit" disabled>Continuar <i data-i="ArrowRight"></i></button>
@@ -61,6 +63,24 @@
 </div></section>
 <div class="schedule"><span><i data-i="Clock3"></i><strong>Horario de obra</strong></span><span id="limit">Ingreso puntual hasta las <b>7:10 a. m.</b></span><span>Salida de lunes a viernes <b>5:00 p. m.</b></span><span>Sábados <b>1:00 p. m.</b></span></div>
 </main>
+<dialog id="geoDialog" aria-labelledby="geoDialogTitle" aria-describedby="geoReason">
+<button class="iconbtn close" type="button" id="closeGeo" aria-label="Cerrar"><i data-i="X"></i></button>
+<div class="seal"><i data-i="MapPin"></i></div>
+<h2 id="geoDialogTitle">Permiso de ubicación</h2>
+<p id="geoReason"></p>
+<div id="nativeSlot" hidden></div>
+<details id="androidGuide"><summary>Android · Chrome</summary>
+<ol><li>En los ajustes del celular, activa <b>Ubicación</b>. En Aplicaciones → Chrome → Permisos → Ubicación, permite el acceso al usar la app y activa la ubicación precisa.</li>
+<li>En Chrome, toca el icono a la izquierda de la dirección. En <b>Permisos → Ubicación</b>, selecciona Permitir. Si no aparece, revisa Configuración → Configuración de sitios → Ubicación.</li></ol></details>
+<details id="appleGuide"><summary>iPhone · Safari</summary>
+<ol><li>En Configuración → Privacidad y seguridad → Localización, activa Localización. En <b>Sitios web de Safari</b>, permite el acceso al usar la app y activa Ubicación precisa.</li>
+<li>En Safari, abre el menú de la página junto a la dirección. En <b>Configuración del sitio web → Ubicación</b>, selecciona Preguntar o Permitir.</li></ol></details>
+<p>Si estás en WhatsApp u otra aplicación, copia el enlace y ábrelo en Chrome o Safari.</p>
+<button type="button" class="outline" id="copySite">Copiar enlace</button>
+<input readonly hidden id="siteLink" aria-label="Enlace del registro">
+<p id="copyStatus" role="status" hidden></p>
+<button type="button" class="cta" id="retryGeo">Volver a solicitar ubicación</button>
+</dialog>
 <dialog id="login" aria-labelledby="loginTitle"><button type="button" class="iconbtn close" data-close="login" aria-label="Cerrar"><i data-i="X"></i></button>
 <div class="seal"><i data-i="LockKeyhole"></i></div><h2 id="loginTitle">Acceso de administrador</h2>
 <form id="loginForm"><label>Contraseña<span class="field"><i data-i="LockKeyhole"></i><input type="password" id="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" autocorrect="off" placeholder="Contraseña de administrador" required><button class="toggle" data-toggle="password" type="button" aria-label="Mostrar contraseña"><i data-i="Eye"></i></button></span></label>

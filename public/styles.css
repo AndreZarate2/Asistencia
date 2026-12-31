@@ -200,3 +200,27 @@ main{padding-top:14px}.poster{height:128px}.watch{padding:18px 0 0 18px}
 .clearActions .cta:hover{background:#951d16}
 #deletedNotice{background:#e5f4e9;color:#1d5838;padding:12px 16px;border-radius:10px;font-size:14px;margin-top:12px}
 @media(max-width:540px){.dayFooter .danger{width:100%}.clearActions button{width:100%}}
+
+#geoBox{display:grid;grid-template-columns:auto minmax(0,1fr) auto;column-gap:11px;row-gap:6px}
+#geoBox #locate{min-height:44px;font-size:13px}
+#geoBox #geoHelp{grid-column:2/-1;justify-self:start;font-size:13px;color:#495247;min-height:28px;white-space:normal;text-align:left}
+#geoBox.ok #geoHelp{display:none}
+#geoDialog{max-height:90vh;max-height:90dvh;overflow-y:auto;overscroll-behavior:contain}
+#geoDialog .seal{background:#fff3c9;color:var(--ink);margin-bottom:13px}
+#geoDialog p,#geoDialog ol{margin:12px 0;font-size:14px;line-height:1.45;color:#535650}
+#geoDialog ol{padding-left:20px}
+#geoDialog li+li{margin-top:8px}
+#geoDialog summary{cursor:pointer;font-weight:700;font-size:15px;padding:13px 0}
+#geoDialog details{border-bottom:1px solid var(--line)}
+#geoDialog .cta,#geoDialog .outline,#siteLink{width:100%;min-height:44px}
+#geoDialog .cta,#siteLink{margin-top:12px}
+#geoDialog #nativeSlot{text-align:center;margin:10px 0}
+#geoDialog #nativeSlot[hidden]+#retryGeo{margin:0 0 8px}
+#nativeSlot geolocation{background-color:white;color:#1b221e;font-size:16px}
+@media(max-width:540px){
+ #geoBox{grid-template-columns:auto minmax(0,1fr);gap:9px;padding:13px 14px}
+ #geoBox>svg{display:block}
+ #geoBox #locate,#geoBox #geoHelp{grid-column:1/-1;justify-self:stretch}
+ #geoBox #locate{font-size:14px}
+ #geoBox #geoHelp{min-height:28px}
+}
