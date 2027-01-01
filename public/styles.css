@@ -224,3 +224,27 @@ main{padding-top:14px}.poster{height:128px}.watch{padding:18px 0 0 18px}
  #geoBox #locate{font-size:14px}
  #geoBox #geoHelp{min-height:28px}
 }
+#intro{margin:10px 0 27px;font-size:15px;color:var(--muted);line-height:1.5}
+.dniLine,.identified,#firstHint{display:flex;align-items:center;gap:12px}
+.dniLine{justify-content:space-between}
+.document{margin-top:-10px;min-height:64px;padding:0 17px;border-radius:12px}
+.document input{font-size:24px;font-weight:650;letter-spacing:.105em;font-variant-numeric:tabular-nums}
+.document input::placeholder{font-size:17px;letter-spacing:0;font-weight:450}
+.document svg{width:24px;height:24px}
+#digitCount{color:var(--muted);font-size:13px;white-space:nowrap}
+#dniStatus{margin-top:-12px}
+#firstHint{margin-top:6px;padding-top:21px;border-top:1px solid var(--line);font-size:14px}
+#firstHint svg,.identified svg{height:39px;width:39px;background:#fff3ce;border-radius:10px;padding:9px;stroke-width:1.6}
+#firstHint small,.identified small{margin-top:4px}
+.identified{border:1px solid #deded9;border-radius:12px;padding:14px;overflow-wrap:anywhere}
+.identified b{margin-left:auto;border-radius:7px;padding:6px 9px;font-size:12px;background:#f1f1ed}
+#reuseNote{font-size:14px;color:#535750;line-height:1.45}
+#details #geoBox:has(#locate[hidden]){grid-template-columns:auto 1fr}
+#profileFields{display:grid;gap:16px}
+.configbar span{margin-right:auto}
+.removeOne{font-size:13px;min-height:40px;color:#aa3024;gap:5px}
+.removeOne:hover{text-decoration:underline}
+.removeOne svg{width:16px;height:16px}
+@media(min-width:801px) and (max-width:1030px){th,td{padding:13px 6px;font-size:12px}.removeOne{font-size:12px}td:first-child{max-width:145px}.ledger{overflow-x:auto}}
+@media(max-width:800px){td:last-child{grid-column:1/-1;border-top:1px solid var(--line);padding-top:8px}.configbar span{width:100%}.configbar button{flex:auto}}
+@media(max-width:420px){.identified{padding:12px;gap:9px}.identified svg{display:none}.document input{font-size:21px}.document{padding:0 12px;gap:8px}.configbar button{width:100%}#intro{margin:8px 0 21px}}

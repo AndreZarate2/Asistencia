@@ -18,21 +18,10 @@ async function api(action,body,params={}){
 const fmtDate=iso=>iso.split('-').reverse().join('/');
 const fmtTime=value=>{const [h,m]=value.split(':');return (Number(h)%12||12)+':'+m+(+h>=12?' p. m.':' a. m.')};
 const tz='America/Lima';
-let dniAccess=false,partial=false,legacy=false;
-function showAccess(){
- const useDni=dniAccess&&!legacy;
- $('staff').hidden=$('pin').disabled=!staffMode||useDni;
- $('dniCaption').textContent=staffMode&&useDni?'DNI de Staff':'DNI';
- $('staffHint').textContent=useDni?'Tu DNI es tu PIN. Confirma tu nombre antes de firmar.':'Ingresa tu PIN personal y tu DNI para continuar.';
- $('usePin').hidden=!staffMode||!partial;
- $('usePin').textContent=legacy?'Usar mi DNI vinculado':'Mi DNI aún no está vinculado · Usar PIN';
-}
-$('usePin').onclick=()=>{if(busy)return;legacy=!legacy;$('pin').value='';message('formError');showAccess();$(legacy?'pin':'dni').focus()};
+let person=null,pending=false,sequence=0,debounce;
 function setMode(cfg){
- dniAccess=!!cfg.dniAccess;partial=!!cfg.partial;legacy=false;
  $('trialFlag').hidden=!cfg.trial;
- $('modeLabel').textContent=(cfg.trial?'Pruebas 24 h':'Horario normal')+' · '+(partial?'1 DNI vinculado':dniAccess?'2 DNI vinculados':'PIN de Staff actual');
- showAccess();
+ $('modeLabel').textContent=(cfg.trial?'Pruebas 24 h':'Horario normal')+' · '+(cfg.partial?'1 DNI vinculado':cfg.dniAccess?'2 DNI vinculados':'Staff pendiente');
 }
 let offset=0,ready=false,day='',staffMode=false,proof=null,busy=false,session=null;
 const now=()=>new Date(Date.now()+offset);
@@ -49,6 +38,7 @@ function paintClock(){
   $('dateLabel').textContent=label.charAt(0).toUpperCase()+label.slice(1);
   $('date').max=day;
  }
+ if(person&&staffMode&&!$('manual').hidden)$('arrival').max=hhmm(t);
  if(proof&&proof.until<=Date.now()&&!busy)resetGPS();
 }
 async function syncTime(){
@@ -58,29 +48,72 @@ async function syncTime(){
   $('project').textContent=s.project;document.title=s.project+' · Asistencia';
   ready=s.ready;if(ready)setMode(s);paintClock();message('service',ready?'':'El registro aún no está disponible. Contacta al responsable de obra.');
  }catch{ready=false;message('service','No hay conexión con el servidor. Revisa tu conexión y vuelve a cargar la página.')}
- if(!busy)$('next').disabled=!ready;
+ if(!busy)showNext();
 }
 window.addEventListener('resize',()=>{day='';paintClock()});paintClock();setInterval(paintClock,1000);syncTime();window.addEventListener('online',syncTime);
 document.querySelectorAll('[data-toggle]').forEach(btn=>btn.onclick=()=>{
  const input=$(btn.dataset.toggle),show=input.type==='password';input.type=show?'text':'password';
- btn.innerHTML=icon(show?'EyeOff':'Eye');btn.setAttribute('aria-label',(show?'Ocultar':'Mostrar')+(input.id==='pin'?' PIN':' contraseña'));
+ btn.innerHTML=icon(show?'EyeOff':'Eye');btn.setAttribute('aria-label',(show?'Ocultar':'Mostrar')+' contraseña');
 });
 function stateGPS(style,title,detail,btn){
  $('geoBox').className='checkrow '+style;$('geoTitle').textContent=title;$('geoText').textContent=detail;
  $('locate').innerHTML=icon(style==='ok'?'Check':'LocateFixed')+btn;
 }
 function resetGPS(){proof=null;stateGPS('','Ubicación de obra','Radio permitido de 20 m','Activar ubicación')}
-function roleChanged(){
- staffMode=$('details').elements.role.value==='staff';
- $('worker').hidden=$('name').disabled=$('geoBox').hidden=$('limit').hidden=staffMode;
- $('manual').hidden=$('arrival').disabled=$('staffNote').hidden=!staffMode;
- legacy=false;showAccess();
- $('pin').value='';$('pin').type='password';$('dni').value='';$('name').value='';$('arrival').value=staffMode?hhmm(now()):'';
- document.querySelector('[data-toggle=pin]').innerHTML=icon('Eye');
- proof=null;session=null;resetGPS();clearSign();message('formError');
+function showNext(){
+ const n=$('next');
+ n.disabled=!ready||busy||pending||$('dni').value.length!==8;
+ if(busy)return;
+ const label=!person?(pending?'Consultando DNI…':'Verificar DNI'):person.saved?(staffMode?'Registrar asistencia':'Verificar GPS y registrar'):'Continuar a la firma';
+ n.innerHTML=label+icon(person?.saved?'Check':'ArrowRight');
 }
-document.querySelectorAll('input[name=role]').forEach(r=>r.onchange=roleChanged);
-$('dni').oninput=()=>{$('dni').value=$('dni').value.replace(/\D/g,'').slice(0,8)};
+function resetPerson(){
+ ++sequence;clearTimeout(debounce);pending=false;person=null;proof=null;session=null;staffMode=false;
+ $('dni').readOnly=false;$('changeDni').hidden=$('identity').hidden=$('geoBox').hidden=$('reuseNote').hidden=true;
+ $('arrival').disabled=$('manual').hidden=$('worker').hidden=$('name').disabled=true;
+ $('name').value=$('arrival').value='';$('limit').hidden=false;$('firstHint').hidden=false;
+ $('digitCount').textContent=$('dni').value.length+' / 8';
+ $('intro').textContent='Ingresa tu DNI para identificarte.';
+ message('formError');message('dniStatus');resetGPS();showNext();
+}
+function newEntry(){
+ $('details').reset();clearSign();resetPerson();step(false);
+ $('who').textContent=$('when').textContent='';$('progress').hidden=false;$('done').hidden=true;$('receipt').replaceChildren();$('doneName').textContent='';
+}
+$('changeDni').onclick=()=>{if(!busy){newEntry();$('dni').focus()}};
+$('dni').oninput=()=>{
+ $('dni').value=$('dni').value.replace(/\D/g,'').slice(0,8);
+ resetPerson();
+ if($('dni').value.length===8)debounce=setTimeout(lookup,250);
+};
+async function lookup(){
+ clearTimeout(debounce);
+ const dni=$('dni').value;
+ if(!/^\d{8}$/.test(dni)||busy||pending||person)return;
+ const current=++sequence;
+ pending=true;showNext();message('formError');message('dniStatus','Buscando tu perfil…');
+ try{
+  const result=await api('identify',{dni});
+  if(sequence!==current||$('dni').value!==dni)return;
+  person={...result,dni};staffMode=result.role==='staff';
+  $('dni').readOnly=true;$('changeDni').hidden=false;$('firstHint').hidden=true;
+  $('identity').hidden=false;
+  $('roleLabel').textContent=staffMode?'Staff':'Operario';
+  $('personLabel').textContent=result.label||'Primer ingreso';
+  $('profileState').textContent=result.saved?'Firma guardada':result.hasName?'Falta registrar tu firma':'Completa tus datos una sola vez';
+  $('intro').textContent='Comprueba tus datos antes de continuar.';
+  $('manual').hidden=$('arrival').disabled=!staffMode;
+  if(staffMode){$('arrival').max=result.time;$('arrival').value=result.time}
+  $('worker').hidden=$('name').disabled=result.hasName;
+  $('geoBox').hidden=$('limit').hidden=staffMode;
+  $('locate').hidden=result.saved;
+  $('reuseNote').hidden=!result.saved;
+  if(result.saved&&!staffMode)$('geoText').textContent='Al registrar verificaremos que estés a 20 m o menos.';
+  message('dniStatus');
+  $('dni').blur();
+ }catch(e){if(sequence===current){message('formError',e.message);message('dniStatus')}}
+ finally{if(sequence===current){pending=false;showNext()}}
+}
 const geoDialog=$('geoDialog');
 const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const embedded=/FBAN|FBAV|Instagram|; wv\)|WhatsApp|Line\//i.test(navigator.userAgent);
@@ -128,7 +161,7 @@ $('copySite').onclick=async()=>{
  catch{$('siteLink').hidden=false;$('siteLink').value=url;$('siteLink').select();message('copyStatus','Mantén pulsado el enlace para copiarlo.')}
 };
 function getGPS(initial){
- if(staffMode)throw Error('Selecciona el perfil de operario.');
+ if(staffMode||!person)throw Error('Selecciona el perfil de operario.');
  return new Promise((resolve,reject)=>{
   if(!window.isSecureContext||document.featurePolicy?.allowsFeature?.('geolocation')===false)return reject(gpsIssue('browser'));
   let gps;
@@ -174,17 +207,20 @@ function getGPS(initial){
 }
 function lock(value){
  busy=value;
- for(const el of document.querySelectorAll('[name=role],#next,#locate,#geoHelp,#openAdmin,#edit,#send'))el.disabled=value;
- $('next').disabled=value||!ready;
+ for(const el of document.querySelectorAll('#changeDni,#next,#locate,#geoHelp,#openAdmin,#edit,#send'))el.disabled=value;
+ $('arrival').disabled=value||!staffMode;
+ $('name').disabled=value||!person||person.hasName;
+ showNext();
 }
 async function checkGPS(initial){
  proof=null;stateGPS('','Buscando ubicación','Si aparece un aviso, elige Permitir.','Esperar');
  try{
   const geo=await getGPS(initial);
   stateGPS('','Ubicación recibida','Comprobando el radio de 20 m…','Esperar');
-  const s=await api('check',{geo});
+  const s=await api('check',{geo,dni:person.dni,ticket:person.ticket});
   proof={...s,until:Date.now()+590000};
   stateGPS('ok','Ubicación verificada',s.distance+' m de la obra · '+fmtTime(s.time),'Repetir');
+  return geo;
  }catch(e){
   stateGPS('bad',e.gps?'Ubicación pendiente':'Ubicación recibida',e.message,'Reintentar');
   if(e.gps)showGPSHelp(e.message);
@@ -192,7 +228,7 @@ async function checkGPS(initial){
  }
 }
 async function retryLocation(initial){
- if(busy||staffMode)return;
+ if(busy||staffMode||!person)return;
  if(geoDialog.open)geoDialog.close();
  lock(true);message('formError');
  try{
@@ -209,38 +245,49 @@ $('locate').onclick=()=>retryLocation();
 $('retryGeo').onclick=()=>retryLocation();
 function step(second){
  $('details').hidden=second;$('sign').hidden=!second;
- $('step1').classList.toggle('complete',second);$('step1').querySelector('b').innerHTML=second?icon('Check'):'1';
- $(second?'step1':'step2').removeAttribute('aria-current');$(second?'step2':'step1').setAttribute('aria-current','step');
+ $('intro').textContent=second?'Registra tu firma para esta y tus próximas entradas.':person?'Comprueba tus datos antes de continuar.':'Ingresa tu DNI para identificarte.';
  if(innerWidth<801)window.scrollTo({top:0,behavior:'smooth'});
 }
+function receipt(data){
+ $('doneName').textContent=person.label||$('name').value.trim();$('receipt').replaceChildren();
+ for(const [label,val] of [['Fecha',fmtDate(data.date)],['Entrada',fmtTime(data.arrival)],['Salida prevista',data.departure==='--'?'Sin horario':fmtTime(data.departure)],['Estado',data.status+(data.trial?' · Prueba':'')],['Firma',data.reused?'Guardada anteriormente':'Registrada hoy']]){
+  const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=val;row.append(dt,dd);$('receipt').append(row)
+ }
+ $('progress').hidden=$('sign').hidden=$('details').hidden=true;$('done').hidden=false;
+ session=null;proof=null;person=null;$('details').reset();clearSign();$('who').textContent=$('when').textContent='';
+ window.scrollTo(0,0);
+}
 $('details').onsubmit=async e=>{
- e.preventDefault();if(!ready||busy)return;
- message('formError');lock(true);const restore=wait($('next'),staffMode?'Validando PIN…':proof?'Preparando firma…':'Verificando ubicación…');
+ e.preventDefault();if(!ready||busy||pending)return;
+ if(!person)return lookup();
+ if(person.dni!==$('dni').value||person.date!==localDay()){newEntry();message('formError','Vuelve a ingresar tu DNI.');return}
+ const prior=person.saved;
+ const payload={dni:person.dni,ticket:person.ticket,role:person.role,reuse:prior};
+ if(staffMode)payload.arrival=$('arrival').value;
+ if(!person.hasName)payload.name=$('name').value.trim().replace(/\s+/g,' ');
+ message('formError');lock(true);
+ const restore=wait($('next'),prior?'Registrando…':'Verificando…');
  try{
-  const dni=$('dni').value;
-  if(staffMode){
-   const arrival=$('arrival').value;
-   const useDni=dniAccess&&!legacy;
-   const pin=useDni?dni:$('pin').value.replace(/[\s\u200B]/g,'');
-   if(!/^\d{8}$/.test(pin))throw Error('Escribe los 8 dígitos de tu PIN personal de Staff.');
-   const s=await api('staff',{pin,dni,useDni});
-   if(arrival>s.time)throw Error('La hora de entrada no puede ser posterior a la hora actual.');
-   session={role:'staff',name:s.name,dni,arrival,proof:s.proof,date:s.date};
-   $('pin').value='';
-  }else{
-   const name=$('name').value.trim().replace(/\s+/g,' ');
-   if(name.length<5||!name.includes(' ')||!/^\p{L}[\p{L}\p{M} .'’-]*$/u.test(name))throw Error('Escribe tus apellidos y nombres completos.');
-   if(!proof||proof.until<=Date.now()||proof.date!==localDay())await checkGPS();
-   session={role:'operario',name,dni,arrival:proof.time,date:proof.date,proof:proof.proof};
+  if(payload.name!==undefined&&(payload.name.length<5||!payload.name.includes(' ')||!/^\p{L}[\p{L}\p{M} .'’-]*$/u.test(payload.name)))throw Error('Escribe tus apellidos y nombres completos.');
+  if(!staffMode){
+   if(prior||!proof||proof.until<=Date.now()||proof.date!==localDay())payload.geo=await checkGPS();
+   payload.proof=proof.proof;
   }
-  if($('dni').value!==dni||(!staffMode&&$('name').value.trim().replace(/\s+/g,' ')!==session.name)||(staffMode&&$('arrival').value!==session.arrival)){throw Error('Los datos cambiaron. Revisa los campos y vuelve a continuar.')}
-  $('who').textContent=session.name;$('when').textContent=fmtDate(session.date)+' · Entrada '+fmtTime(session.arrival)+' · DNI '+session.dni;
-  $('terms').textContent='Confirmo mis datos y autorizo el uso de mi firma'+(staffMode?'':' y la verificación puntual de mi ubicación')+' para registrar mi asistencia.';
+  if(prior){
+   payload.consent=true;
+   receipt(await api('register',payload));
+   return;
+  }
+  session=payload;
+  const time=staffMode?payload.arrival:proof.time;
+  $('who').textContent=person.label||payload.name;
+  $('when').textContent=fmtDate(person.date)+' · Entrada '+fmtTime(time)+' · DNI '+payload.dni;
+  $('terms').textContent='Confirmo mis datos y autorizo guardar mi firma para esta asistencia y reutilizarla cuando registre futuras entradas.'+(staffMode?'':' Autorizo verificar mi ubicación al marcar.');
   message('signError');step(true);
  }catch(e){if(staffMode||$('geoText').textContent!==e.message)message('formError',e.message)}
  finally{restore();lock(false)}
 };
-$('edit').onclick=()=>{session=null;$('consent').checked=false;step(false)};
+$('edit').onclick=()=>{if(!busy){session=null;$('consent').checked=false;step(false)}};
 const pad=$('signature'),ctx=pad.getContext('2d');let drawn=false,drawing=false,upload=null,fileMode=false,loadId=0;
 ctx.strokeStyle='#17222c';ctx.lineWidth=4.4;ctx.lineCap=ctx.lineJoin='round';
 function point(e){let r=pad.getBoundingClientRect();return [(e.clientX-r.left)*pad.width/r.width,(e.clientY-r.top)*pad.height/r.height]}
@@ -276,13 +323,8 @@ $('sign').onsubmit=async e=>{
    if(!proof||Date.now()>=proof.until)throw Error('La ubicación venció. Pulsa Editar y verifica de nuevo.');
    payload.geo=await getGPS();
   }
-  const data=await api('register',payload);
-  $('doneName').textContent=data.name;$('receipt').replaceChildren();
-  for(const [label,val] of [['Fecha',fmtDate(data.date)],['Entrada',fmtTime(data.arrival)],['Salida prevista',fmtTime(data.departure)],['Estado',data.status+(data.trial?' · Prueba':'')]]){
-   const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=label;dd.textContent=val;row.append(dt,dd);$('receipt').append(row)
-  }
-  $('progress').hidden=$('sign').hidden=true;$('done').hidden=false;session=null;proof=null;$('details').reset();clearSign();$('who').textContent=$('when').textContent='';window.scrollTo(0,0);
+  receipt(await api('register',payload));
  }catch(e){if(e.gps)showGPSHelp(e.message);message('signError',e.message+(e.status===403?' Pulsa Editar para volver a identificarte.':''))}
  finally{restore();lock(false)}
 };
-$('reset').onclick=()=>{roleChanged();step(false);$('done').hidden=true;$('progress').hidden=false;$('receipt').replaceChildren();$('doneName').textContent='';syncTime()};
+$('reset').onclick=()=>{newEntry();syncTime();$('dni').focus()};

@@ -26,29 +26,25 @@
 <div class="formside">
 <div id="progress">
 <h1>Registro de asistencia</h1>
-<ol class="steps"><li id="step1" aria-current="step"><b>1</b>Datos personales</li><li id="step2"><b>2</b>Firma</li></ol>
+<p id="intro">Ingresa tu DNI para identificarte.</p>
 </div>
 <form id="details">
-<div class="roles" role="group" aria-label="Tipo de personal">
-<label><input name="role" type="radio" value="operario" checked><span><i data-i="HardHat"></i>Operario<b></b></span></label>
-<label><input name="role" type="radio" value="staff"><span><i data-i="BriefcaseBusiness"></i>Staff<b></b></span></label>
+<div class="dniLine"><label for="dni">Documento de identidad</label><button type="button" class="link" id="changeDni" hidden>Cambiar DNI</button></div>
+<div class="field document"><i data-i="IdCard"></i><input required inputmode="numeric" maxlength="12" pattern="[0-9]{8}" id="dni" placeholder="8 dígitos" title="Escribe los 8 dígitos de tu DNI" autocomplete="off" enterkeyhint="done" aria-describedby="dniStatus"><span id="digitCount">0 / 8</span></div>
+<small id="dniStatus" role="status"></small>
+<div class="identified" id="identity" hidden>
+<i data-i="UserRound"></i><div><strong id="personLabel"></strong><small id="profileState"></small></div><b id="roleLabel"></b>
 </div>
-<div id="geoBox" class="checkrow">
+<div id="worker" hidden><label>Apellidos y nombres<span class="field"><i data-i="UserRound"></i><input id="name" required maxlength="100" autocomplete="name" placeholder="Ingresa tu nombre completo" autocapitalize="words" disabled></span></label></div>
+<label id="manual" hidden>Hora de entrada<span class="field"><i data-i="Clock3"></i><input id="arrival" type="time" required disabled></span></label>
+<div id="geoBox" class="checkrow" hidden>
 <i data-i="MapPin"></i><div aria-live="polite"><strong id="geoTitle">Ubicación de obra</strong><small id="geoText">Radio permitido de 20 m</small></div>
 <button id="locate" type="button" class="outline"><i data-i="LocateFixed"></i>Activar ubicación</button>
 <button type="button" class="link" id="geoHelp">¿No aparece el permiso?</button></div>
-<div id="worker"><label>Apellidos y nombres<span class="field"><i data-i="UserRound"></i><input id="name" required maxlength="100" autocomplete="name" placeholder="Ingresa tu nombre completo" autocapitalize="words"></span></label></div>
-<div id="staff" hidden>
-<label>Código personal de Staff<span class="field"><i data-i="LockKeyhole"></i><input type="password" id="pin" autocomplete="off" required disabled placeholder="PIN de 8 dígitos" autocapitalize="none" spellcheck="false" inputmode="numeric" maxlength="32"><button class="toggle" data-toggle="pin" type="button" aria-label="Mostrar código"><i data-i="Eye"></i></button></span></label>
-</div>
-<div class="pair">
-<label><span id="dniCaption">DNI</span><span class="field"><i data-i="IdCard"></i><input required inputmode="numeric" maxlength="8" pattern="[0-9]{8}" id="dni" placeholder="8 dígitos" title="Escribe los 8 dígitos de tu DNI" autocomplete="off"></span></label>
-<label id="manual" hidden>Hora de entrada<span class="field"><input id="arrival" type="time" required disabled></span></label>
-</div>
-<button type="button" class="link" id="usePin" hidden>Mi DNI aún no está vinculado · Usar PIN</button>
-<p class="info" id="staffNote" hidden><i data-i="ShieldCheck"></i><span id="staffHint">Tu PIN identifica tu nombre. Confírmalo antes de firmar.</span></p>
+<p id="reuseNote" hidden>Al registrar, confirmas que este DNI es tuyo y autorizas usar tu firma guardada para la asistencia de hoy.</p>
 <div class="notice" id="formError" role="alert" hidden></div>
-<button id="next" class="cta" type="submit" disabled>Continuar <i data-i="ArrowRight"></i></button>
+<button id="next" class="cta" type="submit" disabled>Verificar DNI <i data-i="ArrowRight"></i></button>
+<p id="firstHint"><i data-i="Signature"></i><span><strong>Firma una sola vez</strong><small>En tu próxima visita recuperaremos tus datos con tu DNI.</small></span></p>
 </form>
 <form id="sign" hidden>
 <div class="summary"><div><strong id="who"></strong><small id="when"></small></div><button type="button" class="link" id="edit">Editar</button></div>
@@ -87,38 +83,49 @@
 <div class="notice" hidden id="loginError" role="alert"></div><button type="submit" class="cta" id="enter">Ingresar al panel <i data-i="ArrowRight"></i></button></form></dialog>
 <main id="panel" class="wrap" hidden>
 <div class="toolbar"><div><button class="link" id="back"><i data-i="ArrowLeft"></i>Volver al registro</button><h1>Asistencia del personal</h1></div><a class="cta" id="pdf" target="_blank" rel="noopener"><i data-i="Printer"></i>Imprimir PDF</a></div>
-<div class="configbar"><span id="modeLabel"></span><button class="outline" id="openSettings"><i data-i="IdCard"></i>Configurar Staff y horario</button></div>
+<div class="configbar"><span id="modeLabel"></span><button class="outline" id="openProfile"><i data-i="UserRound"></i>Editar perfil</button><button class="outline" id="openSettings"><i data-i="IdCard"></i>Configurar Staff y horario</button></div>
 <div id="daybar"><div class="picker"><button class="iconbtn" id="previous" aria-label="Día anterior"><i data-i="ChevronLeft"></i></button><label class="daypick"><span id="dayText"></span><i data-i="CalendarDays"></i><input type="date" id="date" aria-label="Fecha de asistencia"></label><button id="forward" class="iconbtn" aria-label="Día siguiente"><i data-i="ChevronRight"></i></button></div><button id="today" class="outline">Hoy</button><button id="refresh" class="outline" aria-label="Actualizar"><i data-i="RefreshCw"></i><span>Actualizar</span></button></div>
 <div class="stats"><button data-filter="" aria-pressed="true">Asistencias<strong id="total">0</strong></button><button data-filter="Puntual" aria-pressed="false">Puntuales<strong id="onTime">0</strong></button><button data-filter="Tardanza" aria-pressed="false">Tardanzas<strong id="late">0</strong></button><button data-filter="Staff" aria-pressed="false">Staff<strong id="staffCount">0</strong></button></div>
 <section class="ledger"><div class="filters"><span class="field"><i data-i="Search"></i><input id="query" type="search" aria-label="Buscar en registros" placeholder="Buscar por nombre o DNI"></span><select id="filterRole" aria-label="Tipo de personal"><option value="">Todo el personal</option><option value="operario">Operarios</option><option value="staff">Staff</option></select><small id="count"></small></div>
 <div class="notice" id="dashError" role="alert" hidden></div>
-<table><thead><tr><th>Personal</th><th>DNI</th><th>Entrada</th><th>Salida prevista</th><th>Estado</th><th>GPS</th><th>Firma</th></tr></thead><tbody id="records"></tbody></table>
+<table><thead><tr><th>Personal</th><th>DNI</th><th>Entrada</th><th>Salida prevista</th><th>Estado</th><th>GPS</th><th>Firma</th><th>Acción</th></tr></thead><tbody id="records"></tbody></table>
 <div class="empty" id="empty"><i data-i="CalendarCheck2"></i><span id="emptyText">Cargando registros…</span></div>
 </section>
 <div class="dayFooter"><p class="footnote" id="sync"></p>
-<button class="outline danger" type="button" id="clearDay" disabled><i data-i="Trash2"></i>Eliminar asistencias del día</button></div>
+</div>
 <p id="deletedNotice" role="status" hidden></p>
 </main>
 <dialog id="clearDialog" aria-labelledby="clearTitle" aria-describedby="clearDetail clearWarning">
 <div class="deleteIcon"><i data-i="Trash2"></i></div>
-<h2 id="clearTitle">¿Eliminar las asistencias?</h2>
+<h2 id="clearTitle">¿Eliminar esta asistencia?</h2>
 <p id="clearDetail"></p>
-<p id="clearWarning">Se eliminarán también las firmas y los registros ocultos por los filtros. Esta acción no se puede deshacer.</p>
+<p id="clearWarning">Solo se eliminará esta entrada. El perfil y la firma guardada se conservarán. Esta acción no se puede deshacer.</p>
 <div class="notice" role="alert" id="clearError" hidden></div>
 <div class="clearActions"><button type="button" class="outline" id="cancelClear" autofocus>Cancelar</button>
-<button type="button" class="cta" id="confirmClear">Eliminar todo el día</button></div>
+<button type="button" class="cta" id="confirmClear">Eliminar asistencia</button></div>
 </dialog>
+<dialog id="profileDialog" aria-labelledby="profileTitle">
+<button type="button" class="iconbtn close" data-close="profileDialog" aria-label="Cerrar"><i data-i="X"></i></button>
+<h2 id="profileTitle">Editar perfil</h2>
+<form id="profileForm" autocomplete="off">
+<label>DNI<span class="field"><input id="profileDni" required inputmode="numeric" maxlength="8" pattern="[0-9]{8}" placeholder="8 dígitos"></span></label>
+<div id="profileFields" hidden><label>Apellidos y nombres<span class="field"><input id="profileName" required disabled maxlength="100"></span></label>
+<label class="consent"><input type="checkbox" id="newSignature"><span>Solicitar una nueva firma en la próxima entrada</span></label>
+<small>Los cambios se aplican a futuras asistencias. No modifican los registros anteriores.</small></div>
+<div class="notice" hidden id="profileError" role="alert"></div>
+<button id="profileSubmit" class="cta" type="submit">Consultar DNI</button>
+</form></dialog>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle">
 <button class="iconbtn close" data-close="settingsDialog" aria-label="Cerrar"><i data-i="X"></i></button>
 <h2 id="settingsTitle">Staff y horario</h2>
 <form id="settingsForm" autocomplete="off">
 <label class="trialControl"><input id="trial" type="checkbox">Permitir pruebas las 24 horas</label>
 <p>Al desactivar las pruebas, el registro cierra a las 5 p. m. de lunes a viernes y a la 1 p. m. los sábados. Los domingos queda cerrado.</p>
-<strong id="accessLabel">Usar DNI como PIN</strong>
+<strong id="accessLabel">Vincular DNI de Staff</strong>
 <p>Ingresa solo el DNI que deseas vincular o cambiar. Los campos vacíos conservan el acceso actual.</p>
 <label><span id="name1"></span><span class="field"><input id="id1" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="DNI de 8 dígitos" autocomplete="off"></span></label>
 <label><span id="name2"></span><span class="field"><input id="id2" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="DNI de 8 dígitos" autocomplete="off"></span></label>
-<p>Quien conozca el DNI podrá acceder como Staff. Al vincular un DNI, se desactiva el PIN anterior de esa persona.</p>
+<p>El sistema reconoce al Staff por DNI. Al cambiar de DNI se deberá registrar la firma correspondiente al nuevo documento.</p>
 <div class="notice" id="settingsError" role="alert" hidden></div>
 <button type="submit" id="saveSettings" class="cta">Guardar cambios</button>
 </form></dialog>

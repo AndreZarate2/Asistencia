@@ -4,12 +4,12 @@ let rows=[],filter='',active=false,revision=0,working=false;
 const modal=$('login');
 const clearDialog=$('clearDialog');
 let snapshot=null,clearing=false;
-$('clearDay').onclick=()=>{
- if(!active||working||!snapshot||snapshot.date!==$('date').value||!snapshot.count||clearing)return;
- const n=snapshot.count;
- $('clearDetail').textContent='Vas a eliminar '+n+(n===1?' asistencia':' asistencias')+' del '+fmtDate(snapshot.date)+'.';
+function askRemoval(r){
+ if(!active||working||r.date!==$('date').value||clearing)return;
+ snapshot={date:r.date,at:r.registeredAt,ref:r.ref};
+ $('clearDetail').textContent=r.name+' · DNI '+r.dni+' · '+fmtDate(r.date)+' a las '+fmtTime(r.arrival)+'.';
  message('clearError');clearDialog.showModal();$('cancelClear').focus();
-};
+}
 $('cancelClear').onclick=()=>clearDialog.close();
 clearDialog.oncancel=e=>{if(clearing)e.preventDefault()};
 $('confirmClear').onclick=async()=>{
@@ -18,17 +18,16 @@ $('confirmClear').onclick=async()=>{
  clearing=true;$('cancelClear').disabled=true;message('clearError');
  const restore=wait($('confirmClear'),'Eliminando…');
  try{
-  const result=await api('clearDay',{...current,confirm:true});
+  const result=await api('removeEntry',{...current,confirm:true});
   if(!active)return;
   clearDialog.close();
   $('viewSignature').close();$('picture').removeAttribute('src');
-  filter='';$('query').value=$('filterRole').value='';
   await load();
-  if(active&&$('date').value===result.date)message('deletedNotice',result.deleted===1?'Se eliminó 1 asistencia del '+fmtDate(result.date)+'.':'Se eliminaron '+result.deleted+' asistencias del '+fmtDate(result.date)+'.');
+  if(active&&$('date').value===result.date)message('deletedNotice','Se eliminó una asistencia del '+fmtDate(result.date)+'.');
  }catch(e){
   if(!active)return;
   if(e.status===401){leave();signin();message('loginError','Tu sesión venció. Vuelve a entrar.')}
-  else if(e.status===409){clearDialog.close();await load();if(active&&snapshot)message('dashError',e.message)}
+  else if(e.status===409){clearDialog.close();await load();if(active)message('dashError',e.message)}
   else message('clearError',e.message);
  }finally{clearing=false;$('cancelClear').disabled=false;restore()}
 };
@@ -41,13 +40,44 @@ $('loginForm').onsubmit=async e=>{
  e.preventDefault();message('loginError');const restore=wait($('enter'),'Ingresando…');
  try{
   const password=$('password').value.trim();
-  if(!password || /^\d{8}$/.test(password))throw Error('Usa la contraseña de administrador. El PIN de 8 dígitos es solo para Staff.');
+  if(!password || /^\d{8}$/.test(password))throw Error('Usa la contraseña de administrador. El DNI es solo para el registro de asistencia.');
   await api('login',{password});
   if(!modal.open){await api('logout',{});return}
-  modal.close();active=true;
+  modal.close();newEntry();active=true;
   $('main').hidden=$('openAdmin').hidden=true;$('panel').hidden=$('logout').hidden=false;
   $('date').value=$('date').max=localDay();window.scrollTo(0,0);await load();
  }catch(e){message('loginError',e.message)}finally{restore()}
+};
+const editor=$('profileDialog');
+let loadedProfile=null;
+function resetProfile(){
+ loadedProfile=null;$('profileFields').hidden=$('profileName').disabled=true;
+ $('profileName').value='';$('newSignature').checked=false;
+ $('profileSubmit').textContent='Consultar DNI';message('profileError');
+}
+$('openProfile').onclick=()=>{
+ $('profileForm').reset();resetProfile();editor.showModal();$('profileDni').focus();
+};
+editor.onclose=()=>{$('profileForm').reset();resetProfile()};
+$('profileDni').oninput=resetProfile;
+$('profileForm').onsubmit=async e=>{
+ e.preventDefault();message('profileError');
+ const dni=$('profileDni').value;
+ const editing=loadedProfile?.dni===dni;
+ $('profileSubmit').disabled=$('profileDni').disabled=true;
+ try{
+  if(!editing){
+   const data=await api('manageProfile',{lookup:true,dni});
+   if(!active||!editor.open||$('profileDni').value!==dni)return;
+   loadedProfile={...data,dni};$('profileFields').hidden=false;
+   $('profileName').disabled=data.staff;$('profileName').value=data.name;
+   $('newSignature').checked=!data.signed;$('profileSubmit').textContent='Guardar cambios';
+  }else{
+   await api('manageProfile',{dni,name:$('profileName').value,version:loadedProfile.version,reset:$('newSignature').checked});
+   editor.close();if(active)$('modeLabel').textContent='Perfil actualizado para las próximas entradas';
+  }
+ }catch(e){if(e.status===401){leave();signin()}else message('profileError',e.message)}
+ finally{$('profileSubmit').disabled=$('profileDni').disabled=false}
 };
 const config=$('settingsDialog');
 let savedRevision;
@@ -63,7 +93,7 @@ $('openSettings').onclick=async()=>{
     $('name'+(i+1)).textContent=name;
     $('id'+(i+1)).placeholder=cfg.linked?.[i]?'DNI vinculado · Cambiar':'Vincular DNI de 8 dígitos';
   });
-  $('accessLabel').textContent=cfg.dniAccess?'DNI como PIN activo':'Usar DNI como PIN';
+  $('accessLabel').textContent=cfg.dniAccess?'DNI de Staff':'Vincular DNI de Staff';
   config.showModal();
  }catch(e){if(e.status===401){leave();signin()}else message('dashError',e.message)}finally{restore()}
 };
@@ -78,12 +108,12 @@ $('settingsForm').onsubmit=async e=>{
  const restore=wait($('saveSettings'),'Guardando…');
  try{
   const cfg=await api('settings',body);
-  config.close();setMode(cfg);roleChanged();step(false);$('done').hidden=true;$('progress').hidden=false;
+  config.close();setMode(cfg);newEntry();
   $('modeLabel').textContent='Guardado · '+$('modeLabel').textContent;
  }catch(e){if(e.status===401){leave();signin()}else message('settingsError',e.message)}finally{restore()}
 };
 function leave(){
- config.close();clearDialog.close();snapshot=null;$('clearDay').disabled=true;message('deletedNotice');
+ config.close();editor.close();clearDialog.close();snapshot=null;message('deletedNotice');
  active=false;++revision;working=false;rows=[];filter='';$('query').value=$('filterRole').value='';
  $('viewSignature').close();$('records').replaceChildren();$('pdf').removeAttribute('href');$('panel').hidden=$('logout').hidden=true;
  $('main').hidden=$('openAdmin').hidden=false;window.scrollTo(0,0);
@@ -119,12 +149,16 @@ function render(){
   cell(tr,'DNI',r.dni);cell(tr,'Entrada',r.arrival);cell(tr,'Salida prevista',r.departure);
   const tag=document.createElement('span');tag.className='tag '+r.status;tag.textContent=r.status;cell(tr,'Estado','').append(tag);
   cell(tr,'GPS',r.role==='staff'?'No aplica':r.distance+' m');
-  const button=document.createElement('button');button.className='link';button.textContent='Ver firma';button.onclick=()=>view(r,button);cell(tr,'Firma','').append(button);$('records').append(tr)
+  const button=document.createElement('button');button.className='link';button.textContent='Ver firma';button.onclick=()=>view(r,button);const sig=cell(tr,'Firma','');sig.append(button);
+  if(r.reused){const note=document.createElement('small');note.textContent='Reutilizada';sig.append(note)}
+  const remove=document.createElement('button');remove.type='button';remove.className='removeOne';remove.innerHTML=icon('Trash2')+'Eliminar';
+  remove.setAttribute('aria-label','Eliminar asistencia de '+r.name);remove.onclick=()=>askRemoval(r);
+  cell(tr,'Acción','').append(remove);$('records').append(tr)
  }
 }
 async function load(quiet=false){
  if(!active)return;
- snapshot=null;$('clearDay').disabled=true;if(!quiet)message('deletedNotice');
+ snapshot=null;if(!quiet)message('deletedNotice');
  const id=++revision,day=$('date').value||localDay();working=true;
  $('date').max=localDay();$('date').value=day;$('dayText').textContent=fmtDate(day);$('forward').disabled=$('today').disabled=day>=localDay();
  if(!quiet){rows=[];render();$('emptyText').textContent='Cargando registros…';$('sync').textContent='';$('pdf').removeAttribute('href');$('pdf').setAttribute('aria-disabled','true')}
@@ -132,10 +166,7 @@ async function load(quiet=false){
  try{
   const data=await api('records',undefined,{date:day});if(id!==revision||!active)return;
   rows=data.records;
-  if(data.date===day&&rows.length&&data.version){
-   snapshot={date:data.date,count:rows.length,version:data.version};
-   $('clearDay').disabled=false;
-  }
+
   render();$('pdf').href='/api/attendance?action=pdf&date='+encodeURIComponent(data.date);$('pdf').removeAttribute('aria-disabled');
   $('sync').textContent='Actualizado a las '+fmtTime(hhmm(now()))+' · El PDF incluye todas las asistencias del '+fmtDate(data.date)+'.';
  }catch(e){

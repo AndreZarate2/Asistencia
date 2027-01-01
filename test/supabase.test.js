@@ -21,7 +21,7 @@ test('Supabase: importa una sola vez, conserva los ajustes y no restaura días e
  const store=storage(to);
  assert.deepEqual(await store.entries(date),['cifrado']);
  assert.equal(await store.settings(),'ajustes');
- await store.clearDay(date,all=>assert.equal(all.length,1));
+ await store.removeEntry(date,x=>x==='cifrado');
  await importOnce(from,to);
  assert.deepEqual(await store.entries(date),[]);
  assert.deepEqual(await storage(from).entries(date),['cifrado']);
@@ -34,4 +34,22 @@ test('Supabase: no reemplaza datos distintos durante una importación incompleta
  await assert.rejects(importOnce(from,to),/conflict/);
  assert.equal(await storage(to).settings(),'new');
  assert.equal(await to.get('system/import-v1.bin'),null);
+});
+test('Supabase: conserva la última firma de cada persona y respeta los cambios posteriores',async()=>{
+ const {seedProfiles}=require('../lib/supabase');
+ const db=memory(),store=storage(db);
+ const dates=['2026-12-30','2026-12-29'];
+ const put=(path,data)=>db.put(path,JSON.stringify(data),{allowOverwrite:false});
+ await put('system/history',dates);
+ await put('days/'+dates[0]+'.bin',['a-nueva']);
+ await put('days/'+dates[1]+'.bin',['a-antigua','b-unica','c-antigua']);
+ const convert=item=>({key:item[0],value:item});
+ await store.editProfile('c',()=>'c-manual');
+ await seedProfiles(db,store,convert);
+ assert.equal(await store.profile('a'),'a-nueva');
+ assert.equal(await store.profile('b'),'b-unica');
+ assert.equal(await store.profile('c'),'c-manual');
+ await store.editProfile('a',()=>'renovar');
+ await seedProfiles(db,store,()=>assert.fail('ya migrado'));
+ assert.equal(await store.profile('a'),'renovar');
 });
